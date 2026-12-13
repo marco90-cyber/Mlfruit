@@ -32,6 +32,7 @@ fun wood(width: Int, height: Int, unit: Float): Bitmap {
     var i = 0
     while (top < height) {
         val tone = tones[i % tones.size]
+        fill.color = Color.BLACK // lo shader eredita l'opacità del pennello
         fill.shader = LinearGradient(0f, top, 0f, top + plank,
             intArrayOf(blend(tone, Color.WHITE, 0.07f), tone, blend(tone, Color.BLACK, 0.22f)),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
@@ -91,6 +92,7 @@ fun wood(width: Int, height: Int, unit: Float): Bitmap {
         top += plank
         i++
     }
+    fill.color = Color.BLACK
     fill.shader = RadialGradient(w / 2f, height / 2f, hypot(w, height.toFloat()) / 2f,
         intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()),
         floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
