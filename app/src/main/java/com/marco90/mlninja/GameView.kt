@@ -106,6 +106,8 @@ class GameView(context: Context) : View(context) {
     private val buttons = ArrayList<Pair<RectF, () -> Unit>>()
 
     private var crazyLeft = 0f
+    private var crazyIce = false                  // ghiaccio già uscito in questo Crazy
+    private val due = HashMap<Kind, Float>()      // a quale secondo di gioco esce il prossimo bonus
     private var mega: Mega? = null
     private val bonus get() = crazyLeft > 0f || mega != null
     private var finger = -1
@@ -194,6 +196,7 @@ class GameView(context: Context) : View(context) {
         score = 0; lives = 3; elapsed = 0f; nextWave = 0.6f; slowLeft = 0f
         flash = 0f; bannerLeft = 0f; combo = 0; newRecord = false
         unlockedNow = ""
+        SCHEDULE.keys.forEach { plan(it) }
         before = unlocked()
         timeLeft = m.seconds.toFloat()
     }
@@ -262,7 +265,12 @@ class GameView(context: Context) : View(context) {
                 mega = Mega(width / 2f, height + radius * 3f)
                 show("TAGLIALO!")
             } else if (nextWave <= 0f) {
-                repeat(3 + Random.nextInt(3)) { spawn(Kind.values()[Random.nextInt(6)], free = true) }
+                repeat(3 + Random.nextInt(3)) { spawn(NORMAL.random(), free = true) }
+                // in ogni Crazy passa anche un ghiaccio, così i due bonus si sommano
+                if (!crazyIce && mode != Mode.CLASSIC && slowLeft <= 0f && crazyLeft < CRAZY_SECONDS - 3f) {
+                    crazyIce = true
+                    spawn(Kind.ICE, free = true)
+                }
                 nextWave = 0.6f
             }
             return
@@ -277,7 +285,7 @@ class GameView(context: Context) : View(context) {
 
     private fun startCrazy() {
         crazyLeft = CRAZY_SECONDS
-        slowLeft = 0f
+        crazyIce = false
         nextWave = 0f
         bodies.removeAll { it.kind == Kind.BOMB }
         bodies.forEach { it.free = true }
@@ -311,21 +319,26 @@ class GameView(context: Context) : View(context) {
         val dy = y2 - y1
         val len2 = dx * dx + dy * dy
         val t = (((m.x - x1) * dx + (m.y - y1) * dy) / len2).coerceIn(0f, 1f)
-        val reach = radius * Kind.MEGA.size
+        val reach = radius * Kind.MEGA.size * (1f + MEGA_ZOOM * zoom(m))
         if (hypot(m.x - x1 - dx * t, m.y - y1 - dy * t) > reach) {
             m.inside = false
             return
         }
         m.travel += sqrt(len2)
-        if (m.inside && m.travel < reach * 1.2f) return
+        // un taglio entrando, poi uno ogni tratto percorso: più veloce il dito, più tagli
+        val step = radius * 1.4f
+        val made = if (m.inside) (m.travel / step).toInt() else 1
+        if (made == 0) return
+        m.travel = if (m.inside) m.travel - made * step else 0f
         m.inside = true
-        m.travel = 0f
-        m.cuts++
+        val before = m.cuts
+        m.cuts = min(m.cuts + made, MEGA_CUTS)
         m.bump = 1f
-        score++
-        count(Stat.POINTS)
-        buzz(18)
-        repeat(8) {
+        val points = m.cuts / 4 - before / 4   // un punto ogni 4 tagli
+        score += points
+        count(Stat.POINTS, points)
+        buzz(12)
+        repeat(4) {
             val a = Random.nextFloat() * 6.283f
             val v = (120f + Random.nextFloat() * 320f) * unit
             drops.add(Drop(m.x, m.y, cos(a) * v, sin(a) * v, Kind.MEGA.juice, (3f + Random.nextFloat() * 5f) * unit))
@@ -360,20 +373,23 @@ class GameView(context: Context) : View(context) {
         val level = min(elapsed / 60f, 1f)
         val frozen = slowLeft > 0f
         val count = if (frozen) 2 + Random.nextInt(3) else 1 + Random.nextInt(2 + (level * 3).toInt())
-        repeat(count) { spawn(pickFruit()) }
+        // al massimo un bonus per ondata, quando è arrivato il suo momento
+        val special = SCHEDULE.keys.firstOrNull { kind ->
+            elapsed >= (due[kind] ?: 0f) && (mode != Mode.CLASSIC || kind == Kind.GOLD || kind == Kind.CRAZY) &&
+                !(kind == Kind.ICE && frozen)
+        }
+        if (special != null) {
+            plan(special)
+            spawn(special)
+        }
+        repeat(if (special != null) count - 1 else count) { spawn(NORMAL.random()) }
         if (!frozen && mode != Mode.ZEN && elapsed > 5f && Random.nextFloat() < 0.18f + level * 0.2f) spawn(Kind.BOMB)
         nextWave = if (frozen) 0.8f else 1.9f - level * 0.6f + Random.nextFloat() * 0.4f
     }
 
-    private fun pickFruit(): Kind {
-        val roll = Random.nextFloat()
-        return when {
-            roll < 0.03f -> Kind.GOLD
-            roll < 0.06f && mode != Mode.CLASSIC -> Kind.ICE
-            roll < 0.10f && mode != Mode.CLASSIC -> Kind.TIME
-            roll > 0.97f && elapsed > 12f && bodies.none { it.kind == Kind.CRAZY } -> Kind.CRAZY
-            else -> Kind.values()[Random.nextInt(6)]
-        }
+    private fun plan(kind: Kind) {
+        val (from, to) = SCHEDULE.getValue(kind)
+        due[kind] = elapsed + from + Random.nextFloat() * (to - from)
     }
 
     private fun spawn(kind: Kind, free: Boolean = false) {
@@ -434,7 +450,7 @@ class GameView(context: Context) : View(context) {
             nextWave = 0f
             show("GHIACCIO!")
         }
-        if (b.kind == Kind.TIME) { timeLeft += 5f; show("+5 SECONDI") }
+        if (b.kind == Kind.TIME) { timeLeft += 2f; show("+2 SECONDI") }
         if (b.kind == Kind.CRAZY && !bonus) startCrazy()
         combo++
         comboX = b.x
@@ -554,7 +570,13 @@ class GameView(context: Context) : View(context) {
     }
 
     private fun drawBoard(c: Canvas) {
-        board?.let { c.drawBitmap(it, 0f, 0f, null) }
+        // con l'ananas lo sfondo si avvicina e si scurisce
+        val focus = mega?.let { zoom(it) } ?: 0f
+        c.save()
+        c.scale(1f + 0.15f * focus, 1f + 0.15f * focus, width / 2f, height * 0.45f)
+        board?.let { c.drawBitmap(it, 0f, 0f, smooth) }
+        c.restore()
+        if (focus > 0f) c.drawColor(Color.argb((focus * 90).toInt(), 0, 0, 0))
         stains.forEach {
             c.save()
             c.translate(it.x, it.y)
@@ -571,9 +593,15 @@ class GameView(context: Context) : View(context) {
         paint.alpha = 255
     }
 
+    /** Da 0 a 1 nel primo mezzo secondo dell'ananas, con un rallentamento finale. */
+    private fun zoom(m: Mega): Float {
+        val t = (m.age / 0.5f).coerceIn(0f, 1f)
+        return 1f - (1f - t) * (1f - t)
+    }
+
     private fun drawMega(c: Canvas, m: Mega) {
         val bmp = sprites[Kind.MEGA] ?: return
-        val scale = 1f + m.bump * 0.12f
+        val scale = 1f + MEGA_ZOOM * zoom(m) + m.bump * 0.1f
         c.save()
         c.translate(m.x, m.y)
         c.rotate(sin(m.age * 3f) * 8f)
@@ -591,6 +619,8 @@ class GameView(context: Context) : View(context) {
                 if (now / 200 % 2 == 0L) 0xFFFF5FAE.toInt() else YELLOW)
         }
         val m = mega ?: return
+        label(c, "${kotlin.math.ceil((MEGA_SECONDS - m.age).coerceAtLeast(0f)).toInt()}s",
+            width / 2f, y - 8f * unit, 26f, YELLOW)
         paint.color = 0xCC2A1208.toInt()
         c.drawRoundRect(left, y, left + w, y + 20f * unit, 10f * unit, 10f * unit, paint)
         paint.color = 0xFFFF5FAE.toInt()
@@ -912,8 +942,18 @@ class GameView(context: Context) : View(context) {
         const val TRAIL_MS = 140L
         const val ICE_SECONDS = 8f
         const val CRAZY_SECONDS = 10f
-        const val MEGA_SECONDS = 6f
-        const val MEGA_CUTS = 15
+        const val MEGA_SECONDS = 5f
+        const val MEGA_CUTS = 60
+        const val MEGA_ZOOM = 0.35f
+        val NORMAL = listOf(Kind.ORANGE, Kind.APPLE, Kind.MELON, Kind.LEMON, Kind.KIWI, Kind.PLUM,
+            Kind.BANANA, Kind.MANGO, Kind.PEACH, Kind.LIME, Kind.AVOCADO, Kind.STRAWBERRY)
+        /** Ogni quanti secondi di gioco (da, a) esce ciascun bonus. */
+        val SCHEDULE = linkedMapOf(
+            Kind.CRAZY to (40f to 60f),
+            Kind.ICE to (25f to 35f),
+            Kind.TIME to (20f to 30f),
+            Kind.GOLD to (15f to 25f)
+        )
         const val MEGA_BONUS = 30
         const val COMBO_GAP = 220L
         val YELLOW = 0xFFFFD23F.toInt()

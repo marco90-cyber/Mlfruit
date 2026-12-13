@@ -141,6 +141,10 @@ private fun halfChord(kind: Kind, degrees: Float): Float {
         Kind.KIWI -> 1.08f to 0.92f
         Kind.PLUM -> 0.95f to 1f
         Kind.MEGA -> 0.82f to 0.96f
+        Kind.BANANA -> 1.0f to 0.45f
+        Kind.MANGO -> 1.08f to 0.95f
+        Kind.LIME -> 1.08f to 0.92f
+        Kind.TIME, Kind.AVOCADO -> 0.82f to 1.05f
         else -> 1f to 1f
     }
     val t = Math.toRadians(degrees.toDouble())
@@ -167,7 +171,7 @@ fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut:
     c.restore()
 }
 
-/** Cornice di ghiaccio per il bordo dello schermo: brina, stalattiti e cristalli, centro libero. */
+/** Cornice di ghiaccio per il bordo dello schermo: brina morbida e felci di cristallo, centro libero. */
 fun frost(width: Int, height: Int, unit: Float): Bitmap {
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
@@ -180,67 +184,72 @@ fun frost(width: Int, height: Int, unit: Float): Bitmap {
         strokeCap = Paint.Cap.ROUND
     }
 
-    // alone azzurro che sfuma verso l'interno, sui quattro lati
-    val depth = 74f * unit
-    fun glow(x0: Float, y0: Float, x1: Float, y1: Float, box: RectF) {
+    /** Punto del bordo (posizione lungo il giro da 0 a 1) e direzione verso l'interno. */
+    fun border(t: Float): Triple<Float, Float, Float> {
+        val d = t * 2f * (w + h)
+        return when {
+            d < w -> Triple(d, 0f, 1.5708f)
+            d < w + h -> Triple(w, d - w, 3.1416f)
+            d < 2f * w + h -> Triple(w - (d - w - h), h, -1.5708f)
+            else -> Triple(0f, h - (d - 2f * w - h), 0f)
+        }
+    }
+
+    fun blob(x: Float, y: Float, radius: Float, color: Int) {
         fill.color = Color.BLACK
-        fill.shader = LinearGradient(x0, y0, x1, y1,
-            intArrayOf(0xDDE6F9FF.toInt(), 0x6690D8FF, 0x0090D8FF),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(box, fill)
+        fill.shader = RadialGradient(x, y, radius, color, color and 0x00FFFFFF, Shader.TileMode.CLAMP)
+        c.drawCircle(x, y, radius, fill)
         fill.shader = null
     }
-    glow(0f, 0f, 0f, depth, RectF(0f, 0f, w, depth))
-    glow(0f, h, 0f, h - depth, RectF(0f, h - depth, w, h))
-    glow(0f, 0f, depth, 0f, RectF(0f, 0f, depth, h))
-    glow(w, 0f, w - depth, 0f, RectF(w - depth, 0f, w, h))
 
-    // punte di ghiaccio lungo i bordi, più lunghe verso gli angoli
-    fun edge(length: Float, angle: Float, x: Float, y: Float) {
-        c.save()
-        c.translate(x, y)
-        c.rotate(angle)
-        var p = 0f
-        while (p < length) {
-            val base = (9f + random.nextFloat() * 18f) * unit
-            val corner = kotlin.math.abs(p / length - 0.5f) * 2f
-            val long = (8f + random.nextFloat() * 26f + corner * corner * 26f) * unit
-            val spike = Path()
-            spike.moveTo(p, 0f)
-            spike.lineTo(p + base * (0.3f + random.nextFloat() * 0.4f), long)
-            spike.lineTo(p + base, 0f)
-            spike.close()
-            fill.color = Color.argb(150 + random.nextInt(80), 214, 242, 255)
-            c.drawPath(spike, fill)
-            line.color = 0xAAFFFFFF.toInt()
-            line.strokeWidth = 1.2f * unit
-            c.drawPath(spike, line)
-            p += base * 0.85f
-        }
-        c.restore()
+    // nuvole di brina sovrapposte: bordo irregolare e sfumato
+    for (i in 0 until 130) {
+        val (x, y, _) = border((i + random.nextFloat()) / 130f)
+        blob(x, y, (28f + random.nextFloat() * 46f) * unit, if (i % 3 == 0) 0x99FFFFFF.toInt() else 0x8CA8E2FF.toInt())
     }
-    edge(w, 0f, 0f, 0f)
-    edge(w, 180f, w, h)
-    edge(h, 90f, w, 0f)
-    edge(h, -90f, 0f, h)
+    // negli angoli il ghiaccio è più spesso
+    for (x in floatArrayOf(0f, w)) for (y in floatArrayOf(0f, h)) {
+        blob(x, y, 150f * unit, 0xCCD9F3FF.toInt())
+    }
 
-    // cristalli di brina
-    line.strokeWidth = 1.4f * unit
-    repeat(90) {
-        val along = random.nextFloat()
-        val inset = (6f + random.nextFloat() * random.nextFloat() * 60f) * unit
-        val (x, y) = when (it % 4) {
-            0 -> along * w to inset
-            1 -> along * w to h - inset
-            2 -> inset to along * h
-            else -> w - inset to along * h
+    // felci di ghiaccio che crescono verso l'interno
+    fun fern(x: Float, y: Float, angle: Float, length: Float, level: Int) {
+        val bend = (random.nextFloat() - 0.5f) * 0.5f
+        var px = x
+        var py = y
+        var a = angle
+        val steps = 6
+        for (s in 1..steps) {
+            a += bend / steps
+            val nx = px + cos(a) * length / steps
+            val ny = py + sin(a) * length / steps
+            line.color = Color.argb(230 - s * 22, 255, 255, 255)
+            line.strokeWidth = (if (level == 0) 2.2f else 1.2f) * unit * (1f - s / (steps + 2f))
+            c.drawLine(px, py, nx, ny, line)
+            px = nx
+            py = ny
+            if (level < 2 && s < steps) {
+                val twig = length * 0.38f * (1f - s / (steps + 1f))
+                fern(px, py, a + 1.0f, twig, level + 1)
+                fern(px, py, a - 1.0f, twig, level + 1)
+            }
         }
-        val size = (3f + random.nextFloat() * 8f) * unit
-        line.color = Color.argb(120 + random.nextInt(130), 255, 255, 255)
-        for (k in 0 until 3) {
-            val a = k * 1.0472f
-            c.drawLine(x - cos(a) * size, y - sin(a) * size, x + cos(a) * size, y + sin(a) * size, line)
-        }
+    }
+    for (i in 0 until 34) {
+        val (x, y, inward) = border((i + random.nextFloat() * 0.7f) / 34f)
+        fern(x, y, inward + (random.nextFloat() - 0.5f) * 1.3f, (30f + random.nextFloat() * 48f) * unit, 0)
+    }
+    for (x in floatArrayOf(0f, w)) for (y in floatArrayOf(0f, h)) {
+        val to = kotlin.math.atan2(if (y == 0f) 1f else -1f, if (x == 0f) 1f else -1f)
+        for (k in -1..1) fern(x, y, to + k * 0.45f, (110f - kotlin.math.abs(k) * 30f) * unit, 0)
+    }
+
+    // granelli di neve che brillano
+    for (i in 0 until 420) {
+        val (x, y, inward) = border(random.nextFloat())
+        val d = random.nextFloat() * random.nextFloat() * 62f * unit
+        fill.color = Color.argb(80 + random.nextInt(170), 255, 255, 255)
+        c.drawCircle(x + cos(inward) * d, y + sin(inward) * d, (0.5f + random.nextFloat() * 1.6f) * unit, fill)
     }
     return bmp
 }

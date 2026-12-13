@@ -24,14 +24,15 @@ class PreviewTest {
     fun disegnaFrutta() {
         val r = 80f
         val cell = 260
-        val sheet = Bitmap.createBitmap(cell * Kind.values().size, cell + 180, Bitmap.Config.ARGB_8888)
+        val sheet = Bitmap.createBitmap(cell * 6, (cell + 180) * ((Kind.values().size + 5) / 6), Bitmap.Config.ARGB_8888)
         val c = Canvas(sheet)
         c.drawColor(0xFF4A2714.toInt())
         Kind.values().forEachIndexed { i, kind ->
             val s = sprite(kind, r)
-            val x = i * cell + cell / 2f
-            c.drawBitmap(s, x - s.width / 2f, cell / 2f - s.height / 2f + 10, null)
-            if (kind != Kind.BOMB) c.drawBitmap(face(kind, r), x - r, cell + 0f, null)
+            val x = (i % 6) * cell + cell / 2f
+            val y = (i / 6) * (cell + 180f)
+            c.drawBitmap(s, x - s.width / 2f, y + cell / 2f - s.height / 2f + 10, null)
+            if (kind != Kind.BOMB) c.drawBitmap(face(kind, r), x - face(kind, r).width / 2f, y + cell, null)
         }
         File("build").mkdirs()
         File("build/frutta.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
