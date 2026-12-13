@@ -5,8 +5,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.LinearGradient
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 enum class Kind(val skin: Int, val flesh: Int, val juice: Int, val size: Float) {
     ORANGE(0xFFFF9A1F.toInt(), 0xFFFFC65C.toInt(), 0xFFFFB02E.toInt(), 1.0f),
@@ -22,89 +27,16 @@ enum class Kind(val skin: Int, val flesh: Int, val juice: Int, val size: Float) 
     val special get() = this == GOLD || this == ICE
 }
 
-/** Disegna un frutto cartoon (o la bomba) in una bitmap quadrata di lato 3r, centrato. */
-fun sprite(kind: Kind, r: Float): Bitmap {
-    val side = (r * 3).toInt()
-    val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    c.translate(side / 2f, side / 2f)
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = r * 0.09f
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        color = 0xFF2A1208.toInt()
-    }
+private const val INK = 0xFF2A1208.toInt()
 
-    val body = Path()
-    when (kind) {
-        Kind.APPLE -> {
-            body.moveTo(0f, -r * 0.6f)
-            body.cubicTo(r * 0.4f, -r * 1.05f, r * 1.1f, -r * 0.75f, r, r * 0.05f)
-            body.cubicTo(r * 0.95f, r * 0.75f, r * 0.45f, r * 1.2f, 0f, r * 0.92f)
-            body.cubicTo(-r * 0.45f, r * 1.2f, -r * 0.95f, r * 0.75f, -r, r * 0.05f)
-            body.cubicTo(-r * 1.1f, -r * 0.75f, -r * 0.4f, -r * 1.05f, 0f, -r * 0.6f)
-            body.close()
-        }
-        Kind.LEMON -> body.addOval(-r * 1.15f, -r * 0.85f, r * 1.15f, r * 0.85f, Path.Direction.CW)
-        else -> body.addCircle(0f, 0f, r, Path.Direction.CW)
-    }
+private fun fillPaint(color: Int = Color.WHITE) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
 
-    fill.shader = RadialGradient(
-        -r * 0.35f, -r * 0.4f, r * 1.7f,
-        intArrayOf(blend(kind.skin, Color.WHITE, 0.45f), kind.skin, blend(kind.skin, Color.BLACK, 0.4f)),
-        floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
-    )
-    c.drawPath(body, fill)
-    fill.shader = null
-
-    if (kind == Kind.MELON) {
-        val stripe = Paint(line).apply { color = 0xFF1C5C28.toInt(); strokeWidth = r * 0.14f }
-        for (x in listOf(-0.55f, 0f, 0.55f)) {
-            val p = Path()
-            p.moveTo(x * r, -r * 0.78f)
-            p.quadTo(x * r * 1.7f, 0f, x * r, r * 0.78f)
-            c.drawPath(p, stripe)
-        }
-    }
-    if (kind == Kind.ORANGE || kind == Kind.LEMON || kind == Kind.KIWI) {
-        fill.color = 0x40000000
-        for (i in 0 until 28) {
-            val a = i * 2.4
-            val d = r * 0.82f * kotlin.math.sqrt(i / 28f)
-            c.drawCircle((Math.cos(a) * d).toFloat(), (Math.sin(a) * d).toFloat(), r * 0.025f, fill)
-        }
-    }
-    c.drawPath(body, line)
-
-    if (kind == Kind.BOMB) {
-        fill.color = 0xFF6B6B78.toInt()
-        c.drawRect(-r * 0.25f, -r * 1.2f, r * 0.25f, -r * 0.9f, fill)
-        val fuse = Path()
-        fuse.moveTo(0f, -r * 1.18f)
-        fuse.quadTo(r * 0.2f, -r * 1.45f, r * 0.55f, -r * 1.3f)
-        c.drawPath(fuse, Paint(line).apply { color = 0xFFD9B36C.toInt() })
-        val cross = Paint(line).apply { color = 0xFFFF4D4D.toInt(); strokeWidth = r * 0.2f }
-        c.drawLine(-r * 0.4f, -r * 0.4f, r * 0.4f, r * 0.4f, cross)
-        c.drawLine(r * 0.4f, -r * 0.4f, -r * 0.4f, r * 0.4f, cross)
-    } else {
-        val leaf = Path()
-        val top = if (kind == Kind.APPLE) -r * 0.65f else if (kind == Kind.LEMON) -r * 0.82f else -r * 0.95f
-        leaf.moveTo(0f, top)
-        leaf.cubicTo(r * 0.15f, top - r * 0.45f, r * 0.55f, top - r * 0.35f, r * 0.65f, top - r * 0.2f)
-        leaf.cubicTo(r * 0.45f, top + r * 0.1f, r * 0.2f, top + r * 0.12f, 0f, top)
-        fill.color = 0xFF4CAF3C.toInt()
-        c.drawPath(leaf, fill)
-        c.drawPath(leaf, line)
-    }
-
-    fill.color = 0x88FFFFFF.toInt()
-    c.save()
-    c.rotate(-35f, -r * 0.4f, -r * 0.4f)
-    c.drawOval(-r * 0.66f, -r * 0.54f, -r * 0.14f, -r * 0.26f, fill)
-    c.restore()
-    return bmp
+private fun linePaint(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeWidth = width
+    strokeCap = Paint.Cap.ROUND
+    strokeJoin = Paint.Join.ROUND
+    this.color = color
 }
 
 fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
@@ -112,3 +44,305 @@ fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
     (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
     (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
 )
+
+private fun alpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a shl 24)
+
+private fun outline(kind: Kind, r: Float): Path {
+    val p = Path()
+    when (kind) {
+        Kind.APPLE -> {
+            p.moveTo(0f, -r * 0.62f)
+            p.cubicTo(r * 0.4f, -r * 1.05f, r * 1.1f, -r * 0.75f, r, r * 0.05f)
+            p.cubicTo(r * 0.95f, r * 0.7f, r * 0.45f, r * 1.15f, 0f, r * 0.9f)
+            p.cubicTo(-r * 0.45f, r * 1.15f, -r * 0.95f, r * 0.7f, -r, r * 0.05f)
+            p.cubicTo(-r * 1.1f, -r * 0.75f, -r * 0.4f, -r * 1.05f, 0f, -r * 0.62f)
+            p.close()
+        }
+        Kind.LEMON -> {
+            p.moveTo(-r * 1.25f, 0f)
+            p.cubicTo(-r * 1.1f, -r * 0.14f, -r * 0.95f, -r * 0.85f, 0f, -r * 0.85f)
+            p.cubicTo(r * 0.95f, -r * 0.85f, r * 1.1f, -r * 0.14f, r * 1.25f, 0f)
+            p.cubicTo(r * 1.1f, r * 0.14f, r * 0.95f, r * 0.85f, 0f, r * 0.85f)
+            p.cubicTo(-r * 0.95f, r * 0.85f, -r * 1.1f, r * 0.14f, -r * 1.25f, 0f)
+            p.close()
+        }
+        Kind.KIWI -> p.addOval(-r * 1.08f, -r * 0.92f, r * 1.08f, r * 0.92f, Path.Direction.CW)
+        Kind.PLUM -> p.addOval(-r * 0.95f, -r, r * 0.95f, r, Path.Direction.CW)
+        else -> p.addCircle(0f, 0f, r, Path.Direction.CW)
+    }
+    return p
+}
+
+private fun sparkle(c: Canvas, x: Float, y: Float, s: Float) {
+    val p = Path()
+    p.moveTo(x, y - s)
+    p.quadTo(x, y, x + s, y)
+    p.quadTo(x, y, x, y + s)
+    p.quadTo(x, y, x - s, y)
+    p.quadTo(x, y, x, y - s)
+    c.drawPath(p, fillPaint())
+}
+
+private fun dots(c: Canvas, r: Float, n: Int, size: Float, color: Int, dx: Float = 0f, dy: Float = 0f) {
+    val paint = fillPaint(color)
+    for (i in 0 until n) {
+        val a = i * 2.39996
+        val d = r * 1.2f * sqrt(i / n.toFloat())
+        c.drawCircle((cos(a) * d).toFloat() + dx, (sin(a) * d).toFloat() + dy, size, paint)
+    }
+}
+
+private fun leaf(c: Canvas, r: Float, x: Float, y: Float) {
+    val p = Path()
+    p.moveTo(x, y)
+    p.cubicTo(x + r * 0.1f, y - r * 0.5f, x + r * 0.55f, y - r * 0.48f, x + r * 0.82f, y - r * 0.3f)
+    p.cubicTo(x + r * 0.6f, y + r * 0.08f, x + r * 0.22f, y + r * 0.16f, x, y)
+    val fill = fillPaint().apply {
+        shader = LinearGradient(x, y - r * 0.4f, x + r * 0.7f, y,
+            0xFF8EDB4A.toInt(), 0xFF2E7D32.toInt(), Shader.TileMode.CLAMP)
+    }
+    c.drawPath(p, fill)
+    c.drawPath(p, linePaint(INK, r * 0.05f))
+    val vein = linePaint(0xFF1B5E20.toInt(), r * 0.03f)
+    c.drawLine(x + r * 0.08f, y - r * 0.03f, x + r * 0.66f, y - r * 0.27f, vein)
+    for (k in 1..3) {
+        val vx = x + r * 0.16f * k
+        val vy = y - r * 0.064f * k
+        c.drawLine(vx, vy, vx + r * 0.1f, vy - r * 0.13f, vein)
+        c.drawLine(vx, vy, vx + r * 0.14f, vy + r * 0.04f, vein)
+    }
+}
+
+private fun stem(c: Canvas, r: Float, top: Float) {
+    val p = Path()
+    p.moveTo(0f, top + r * 0.06f)
+    p.quadTo(-r * 0.02f, top - r * 0.22f, -r * 0.16f, top - r * 0.36f)
+    c.drawPath(p, linePaint(INK, r * 0.17f))
+    c.drawPath(p, linePaint(0xFF8D5524.toInt(), r * 0.09f))
+}
+
+/** Disegna un frutto cartoon (o la bomba) in una bitmap quadrata di lato 3r, centrato. */
+fun sprite(kind: Kind, r: Float): Bitmap {
+    val side = (r * 3).toInt()
+    val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    c.translate(side / 2f, side / 2f)
+    val body = outline(kind, r)
+
+    // volume: luce in alto a sinistra, ombra sul bordo opposto
+    val fill = fillPaint().apply {
+        shader = RadialGradient(
+            -r * 0.35f, -r * 0.4f, r * 1.75f,
+            intArrayOf(blend(kind.skin, Color.WHITE, 0.5f), kind.skin, blend(kind.skin, Color.BLACK, 0.55f)),
+            floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP
+        )
+    }
+    c.drawPath(body, fill)
+
+    c.save()
+    c.clipPath(body)
+    val random = Random(kind.ordinal)
+    when (kind) {
+        Kind.ORANGE, Kind.LEMON -> {
+            dots(c, r, 260, r * 0.022f, alpha(blend(kind.skin, Color.BLACK, 0.45f), 120))
+            dots(c, r, 260, r * 0.014f, alpha(Color.WHITE, 120), -r * 0.025f, -r * 0.025f)
+        }
+        Kind.APPLE -> {
+            val streak = linePaint(alpha(0xFFFFB03A.toInt(), 90), r * 0.035f)
+            for (i in 0 until 34) {
+                val x = (random.nextFloat() * 2f - 1f) * r
+                val y = (random.nextFloat() * 1.6f - 0.8f) * r
+                val p = Path()
+                p.moveTo(x * 0.85f, y)
+                p.quadTo(x * 1.1f, y + r * 0.2f, x * 0.9f, y + r * 0.42f)
+                c.drawPath(p, streak)
+            }
+            dots(c, r, 80, r * 0.016f, alpha(0xFFFFE9B0.toInt(), 170))
+        }
+        Kind.MELON -> {
+            val stripe = linePaint(0xFF14521F.toInt(), r * 0.15f)
+            val vein = linePaint(alpha(0xFF9BD97A.toInt(), 130), r * 0.03f)
+            for (k in -2..2) {
+                val x = k * r * 0.42f
+                val p = Path()
+                val v = Path()
+                for (i in 0..14) {
+                    val t = i / 14f * 2f - 1f
+                    val bulge = x * (1f + 0.55f * (1f - t * t))
+                    val zig = if (i % 2 == 0) r * 0.055f else -r * 0.055f
+                    if (i == 0) p.moveTo(bulge + zig, t * r) else p.lineTo(bulge + zig, t * r)
+                    if (i == 0) v.moveTo(bulge + r * 0.2f, t * r) else v.lineTo(bulge + r * 0.2f - zig * 0.5f, t * r)
+                }
+                c.drawPath(p, stripe)
+                c.drawPath(v, vein)
+            }
+        }
+        Kind.KIWI -> {
+            val dark = linePaint(alpha(0xFF3E2A12.toInt(), 170), r * 0.022f)
+            val light = linePaint(alpha(0xFFE0B978.toInt(), 170), r * 0.018f)
+            for (i in 0 until 420) {
+                val x = (random.nextFloat() * 2.2f - 1.1f) * r
+                val y = (random.nextFloat() * 1.9f - 0.95f) * r
+                c.drawLine(x, y, x + r * 0.03f, y + r * 0.08f, if (i % 2 == 0) dark else light)
+            }
+        }
+        Kind.PLUM -> {
+            val p = Path()
+            p.moveTo(r * 0.05f, -r)
+            p.quadTo(r * 0.45f, 0f, r * 0.05f, r)
+            c.drawPath(p, linePaint(alpha(0xFF3B1052.toInt(), 170), r * 0.07f))
+            dots(c, r, 60, r * 0.015f, alpha(0xFFE1BEE7.toInt(), 110))
+        }
+        Kind.GOLD -> dots(c, r, 140, r * 0.018f, alpha(0xFFFFF8C4.toInt(), 170))
+        Kind.ICE -> {
+            val facet = linePaint(alpha(Color.WHITE, 150), r * 0.035f)
+            for (i in 0 until 6) {
+                val a = i * 1.0472f
+                val x = cos(a) * r
+                val y = sin(a) * r
+                c.drawLine(0f, 0f, x, y, facet)
+                c.drawLine(x * 0.55f, y * 0.55f, cos(a + 0.5f) * r * 0.85f, sin(a + 0.5f) * r * 0.85f, facet)
+                c.drawLine(x * 0.55f, y * 0.55f, cos(a - 0.5f) * r * 0.85f, sin(a - 0.5f) * r * 0.85f, facet)
+            }
+        }
+        Kind.BOMB -> c.drawCircle(0f, 0f, r * 0.7f, linePaint(alpha(Color.WHITE, 25), r * 0.08f))
+    }
+    // luce riflessa sul bordo in basso a destra
+    c.drawArc(-r * 0.86f, -r * 0.86f, r * 0.86f, r * 0.86f, 5f, 80f, false,
+        linePaint(alpha(blend(kind.skin, Color.WHITE, 0.6f), 120), r * 0.07f))
+    c.restore()
+
+    c.drawPath(body, linePaint(INK, r * 0.085f))
+
+    when (kind) {
+        Kind.BOMB -> {
+            val cap = fillPaint().apply {
+                shader = LinearGradient(-r * 0.3f, 0f, r * 0.3f, 0f,
+                    0xFFC9C9D6.toInt(), 0xFF4A4A55.toInt(), Shader.TileMode.CLAMP)
+            }
+            c.drawRoundRect(-r * 0.3f, -r * 1.2f, r * 0.3f, -r * 0.9f, r * 0.06f, r * 0.06f, cap)
+            c.drawRoundRect(-r * 0.3f, -r * 1.2f, r * 0.3f, -r * 0.9f, r * 0.06f, r * 0.06f, linePaint(INK, r * 0.06f))
+            val fuse = Path()
+            fuse.moveTo(0f, -r * 1.2f)
+            fuse.quadTo(r * 0.15f, -r * 1.48f, r * 0.52f, -r * 1.3f)
+            c.drawPath(fuse, linePaint(0xFFD9B36C.toInt(), r * 0.1f))
+            val cross = linePaint(0xFFFF4D4D.toInt(), r * 0.2f)
+            c.drawLine(-r * 0.36f, -r * 0.3f, r * 0.36f, r * 0.42f, cross)
+            c.drawLine(r * 0.36f, -r * 0.3f, -r * 0.36f, r * 0.42f, cross)
+            val spark = linePaint(0xFFFF8A00.toInt(), r * 0.07f)
+            for (i in 0 until 8) {
+                val a = i * 0.785f
+                c.drawLine(r * 0.55f, -r * 1.3f, r * 0.55f + cos(a) * r * 0.2f, -r * 1.3f + sin(a) * r * 0.2f, spark)
+            }
+            c.drawCircle(r * 0.55f, -r * 1.3f, r * 0.09f, fillPaint(0xFFFFF176.toInt()))
+        }
+        Kind.APPLE -> { stem(c, r, -r * 0.62f); leaf(c, r, 0f, -r * 0.72f) }
+        Kind.PLUM -> { stem(c, r, -r); leaf(c, r, -r * 0.04f, -r * 1.02f) }
+        Kind.MELON -> {
+            val curl = Path()
+            curl.moveTo(0f, -r * 0.98f)
+            curl.cubicTo(r * 0.05f, -r * 1.3f, r * 0.45f, -r * 1.25f, r * 0.3f, -r * 1.1f)
+            c.drawPath(curl, linePaint(INK, r * 0.12f))
+            c.drawPath(curl, linePaint(0xFF6FAF3A.toInt(), r * 0.06f))
+        }
+        Kind.ORANGE, Kind.GOLD, Kind.ICE -> {
+            val star = fillPaint(0xFF4E7D2A.toInt())
+            for (i in 0 until 6) {
+                c.save()
+                c.rotate(i * 60f, 0f, -r * 0.86f)
+                c.drawOval(-r * 0.045f, -r * 1.04f, r * 0.045f, -r * 0.86f, star)
+                c.restore()
+            }
+            if (kind == Kind.ORANGE) leaf(c, r, r * 0.04f, -r * 0.92f)
+        }
+        Kind.LEMON -> leaf(c, r, 0f, -r * 0.83f)
+        Kind.KIWI -> c.drawCircle(-r * 0.98f, 0f, r * 0.09f, fillPaint(0xFF4A3218.toInt()))
+    }
+
+    // riflessi lucidi (il kiwi è peloso, quindi opaco)
+    if (kind != Kind.KIWI) {
+        c.save()
+        c.rotate(-38f, -r * 0.42f, -r * 0.42f)
+        c.drawOval(-r * 0.7f, -r * 0.55f, -r * 0.14f, -r * 0.3f, fillPaint(0xAAFFFFFF.toInt()))
+        c.restore()
+        c.drawCircle(-r * 0.67f, -r * 0.12f, r * 0.055f, fillPaint(0xAAFFFFFF.toInt()))
+    }
+    if (kind.special) {
+        sparkle(c, r * 0.5f, -r * 0.35f, r * 0.28f)
+        sparkle(c, -r * 0.3f, r * 0.55f, r * 0.2f)
+        sparkle(c, r * 1.05f, r * 0.55f, r * 0.16f)
+    }
+    return bmp
+}
+
+/** L'interno del frutto, visto di fronte, in una bitmap quadrata di lato 2r. */
+fun face(kind: Kind, r: Float): Bitmap {
+    val side = (r * 2).toInt()
+    val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    c.translate(side / 2f, side / 2f)
+    c.drawCircle(0f, 0f, r * 0.99f, fillPaint(blend(kind.skin, Color.BLACK, 0.15f)))
+    val pith = when (kind) {
+        Kind.MELON -> 0xFFE8F5C8.toInt()
+        Kind.ORANGE, Kind.LEMON -> 0xFFFFF6DC.toInt()
+        else -> kind.flesh
+    }
+    val inner = when (kind) {
+        Kind.MELON -> 0.8f
+        Kind.ORANGE, Kind.LEMON -> 0.84f
+        else -> 0.9f
+    }
+    c.drawCircle(0f, 0f, r * (if (kind == Kind.MELON) 0.9f else 0.92f), fillPaint(pith))
+    val flesh = fillPaint().apply {
+        shader = RadialGradient(0f, 0f, r * inner,
+            intArrayOf(blend(kind.flesh, Color.WHITE, 0.25f), kind.flesh, blend(kind.flesh, Color.BLACK, 0.12f)),
+            floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+    }
+    c.drawCircle(0f, 0f, r * inner, flesh)
+
+    fun ring(n: Int, d: Float, w: Float, h: Float, color: Int) {
+        for (i in 0 until n) {
+            c.save()
+            c.rotate(i * 360f / n)
+            c.drawOval(-r * w, -r * (d + h), r * w, -r * (d - h), fillPaint(color))
+            c.restore()
+        }
+    }
+
+    when (kind) {
+        Kind.ORANGE, Kind.LEMON -> {
+            ring(30, 0.56f, 0.022f, 0.16f, alpha(Color.WHITE, 110))
+            val wall = linePaint(pith, r * 0.065f)
+            for (i in 0 until 9) {
+                val a = i * 0.698f
+                c.drawLine(0f, 0f, cos(a) * r * inner, sin(a) * r * inner, wall)
+            }
+            c.drawCircle(0f, 0f, r * 0.13f, fillPaint(pith))
+        }
+        Kind.MELON -> {
+            ring(11, 0.5f, 0.045f, 0.085f, 0xFF2A1208.toInt())
+            ring(11, 0.53f, 0.012f, 0.022f, alpha(Color.WHITE, 150))
+        }
+        Kind.KIWI -> {
+            ring(36, 0.45f, 0.016f, 0.3f, alpha(Color.WHITE, 90))
+            c.drawCircle(0f, 0f, r * 0.24f, fillPaint(0xFFF2F7D0.toInt()))
+            ring(22, 0.36f, 0.032f, 0.065f, 0xFF1A1208.toInt())
+        }
+        Kind.APPLE -> {
+            ring(5, 0.18f, 0.11f, 0.22f, 0xFFEBD08C.toInt())
+            ring(5, 0.22f, 0.055f, 0.11f, 0xFF5D3418.toInt())
+        }
+        Kind.PLUM -> {
+            ring(24, 0.55f, 0.015f, 0.2f, alpha(Color.WHITE, 80))
+            c.drawOval(-r * 0.28f, -r * 0.38f, r * 0.28f, r * 0.38f, fillPaint(0xFF8D4A1C.toInt()))
+            c.drawOval(-r * 0.16f, -r * 0.27f, r * 0.08f, r * 0.12f, fillPaint(0xFFB96F30.toInt()))
+        }
+        Kind.GOLD -> {
+            ring(8, 0.4f, 0.05f, 0.3f, alpha(Color.WHITE, 190))
+            sparkle(c, 0f, 0f, r * 0.4f)
+        }
+        Kind.ICE -> ring(6, 0.35f, 0.05f, 0.38f, alpha(Color.WHITE, 220))
+        Kind.BOMB -> {}
+    }
+    return bmp
+}

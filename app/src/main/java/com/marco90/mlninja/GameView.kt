@@ -74,6 +74,10 @@ class GameView(context: Context) : View(context) {
     private var radius = 1f
     private var gravity = 1f
     private val sprites = HashMap<Kind, Bitmap>()
+    private val faces = HashMap<Kind, Bitmap>()
+    // il filtro evita i bordi seghettati quando il frutto ruota
+    private val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val faceBox = RectF()
     private val bodies = ArrayList<Body>()
     private val drops = ArrayList<Drop>()
     private val stains = ArrayList<Stain>()
@@ -95,7 +99,12 @@ class GameView(context: Context) : View(context) {
         gravity = h * 0.85f
         sprites.values.forEach { it.recycle() }
         sprites.clear()
-        Kind.values().forEach { sprites[it] = sprite(it, radius * it.size) }
+        faces.values.forEach { it.recycle() }
+        faces.clear()
+        Kind.values().forEach {
+            sprites[it] = sprite(it, radius * it.size)
+            faces[it] = face(it, radius * it.size)
+        }
     }
 
     fun pause() {
@@ -398,14 +407,13 @@ class GameView(context: Context) : View(context) {
             else c.clipRect(-r * 1.5f, -r * 1.5f, r * 1.5f, 0f)
             c.rotate(-b.cut)
         }
-        c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, null)
+        c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
         if (b.side != 0) {
-            // faccia tagliata
+            // faccia tagliata, schiacciata per dare prospettiva
             c.rotate(b.cut)
-            paint.color = b.kind.skin
-            c.drawOval(-r * 0.98f, -r * 0.3f, r * 0.98f, r * 0.3f, paint)
-            paint.color = b.kind.flesh
-            c.drawOval(-r * 0.86f, -r * 0.23f, r * 0.86f, r * 0.23f, paint)
+            val w = r * if (b.kind == Kind.LEMON) 1.1f else 0.98f
+            faceBox.set(-w, -r * 0.4f, w, r * 0.4f)
+            faces[b.kind]?.let { c.drawBitmap(it, null, faceBox, smooth) }
         }
         c.restore()
     }
