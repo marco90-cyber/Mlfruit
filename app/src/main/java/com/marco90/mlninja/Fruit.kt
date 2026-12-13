@@ -148,8 +148,8 @@ fun sprite(kind: Kind, r: Float): Bitmap {
             dots(c, r, 260, r * 0.014f, alpha(Color.WHITE, 120), -r * 0.025f, -r * 0.025f)
         }
         Kind.APPLE -> {
-            val streak = linePaint(alpha(0xFFFFB03A.toInt(), 90), r * 0.035f)
-            for (i in 0 until 34) {
+            val streak = linePaint(alpha(0xFFFFB03A.toInt(), 55), r * 0.025f)
+            for (i in 0 until 20) {
                 val x = (random.nextFloat() * 2f - 1f) * r
                 val y = (random.nextFloat() * 1.6f - 0.8f) * r
                 val p = Path()
