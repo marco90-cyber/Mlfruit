@@ -6,10 +6,13 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -134,40 +137,73 @@ fun splash(r: Float, random: Random = Random.Default): Path {
     return path
 }
 
-/** Semilarghezza del frutto (in raggi) lungo un taglio inclinato di [degrees]. */
-private fun halfChord(kind: Kind, degrees: Float): Float {
-    val (a, b) = when (kind) {
-        Kind.LEMON -> 1.2f to 0.85f
-        Kind.KIWI -> 1.08f to 0.92f
-        Kind.PLUM -> 0.95f to 1f
-        Kind.MEGA -> 0.82f to 0.96f
-        Kind.BANANA -> 1.0f to 0.45f
-        Kind.MANGO -> 1.08f to 0.95f
-        Kind.LIME -> 1.08f to 0.92f
-        Kind.TIME, Kind.AVOCADO -> 0.82f to 1.05f
-        else -> 1f to 1f
+private val shapes = HashMap<Pair<Kind, Float>, FloatArray>()
+
+/** La sagoma del frutto come poligono (x,y alternati). */
+private fun polygon(kind: Kind, r: Float): FloatArray = shapes.getOrPut(kind to r) {
+    val measure = PathMeasure(outline(kind, r), true)
+    val step = measure.length / 180f
+    val point = FloatArray(2)
+    FloatArray(360).also {
+        for (i in 0 until 180) {
+            measure.getPosTan(i * step, point, null)
+            it[i * 2] = point[0]
+            it[i * 2 + 1] = point[1]
+        }
     }
-    val t = Math.toRadians(degrees.toDouble())
-    val x = (cos(t) / a).toFloat()
-    val y = (sin(t) / b).toFloat()
-    return 1f / sqrt(x * x + y * y)
 }
 
-/** Disegna una metà tagliata, centrata in 0,0: buccia ritagliata e faccia interna intera. */
+/**
+ * Il tratto della retta y = [at] (o x = [at] se [vertical]) che sta dentro al poligono,
+ * scegliendo quello più vicino allo zero: le forme curve possono darne due.
+ */
+private fun span(points: FloatArray, at: Float, vertical: Boolean): Pair<Float, Float>? {
+    val n = points.size / 2
+    val hits = ArrayList<Float>()
+    for (i in 0 until n) {
+        val j = (i + 1) % n
+        val a = points[i * 2 + if (vertical) 0 else 1]
+        val b = points[j * 2 + if (vertical) 0 else 1]
+        if ((a > at) == (b > at)) continue
+        val u = points[i * 2 + if (vertical) 1 else 0]
+        val v = points[j * 2 + if (vertical) 1 else 0]
+        hits.add(u + (v - u) * (at - a) / (b - a))
+    }
+    hits.sort()
+    return (0 until hits.size / 2).map { hits[it * 2] to hits[it * 2 + 1] }
+        .minByOrNull { (from, to) -> if (from <= 0f && to >= 0f) 0f else min(abs(from), abs(to)) }
+}
+
+/** Disegna una metà tagliata, centrata in 0,0: buccia ritagliata e faccia interna sul taglio. */
 fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut: Float, side: Int, paint: Paint) {
     c.save()
     c.rotate(cut)
-    if (side > 0) c.clipRect(-r * 1.5f, 0f, r * 1.5f, r * 1.5f)
-    else c.clipRect(-r * 1.5f, -r * 1.5f, r * 1.5f, 0f)
+    if (side > 0) c.clipRect(-r * 1.6f, 0f, r * 1.6f, r * 1.6f)
+    else c.clipRect(-r * 1.6f, -r * 1.6f, r * 1.6f, 0f)
     c.rotate(-cut)
     c.drawBitmap(body, -body.width / 2f, -body.height / 2f, paint)
     c.restore()
 
-    // la faccia è un ovale intero: dà prospettiva e nasconde il bordo del ritaglio
+    // la sagoma vista con il taglio disteso in orizzontale
+    val source = polygon(kind, r)
+    val turn = Math.toRadians(-cut.toDouble())
+    val cs = cos(turn).toFloat()
+    val sn = sin(turn).toFloat()
+    val points = FloatArray(source.size)
+    for (i in 0 until source.size / 2) {
+        points[i * 2] = source[i * 2] * cs - source[i * 2 + 1] * sn
+        points[i * 2 + 1] = source[i * 2] * sn + source[i * 2 + 1] * cs
+    }
+    val (from, to) = span(points, 0f, false) ?: return
+    val mid = (from + to) / 2f
+    val half = (to - from) / 2f * 1.02f
+    // la faccia non deve essere più alta del frutto in quel punto
+    val thick = span(points, mid, true)?.let { (a, b) -> min(abs(a), abs(b)) } ?: r
+    val tall = min(half * 0.34f, maxOf(thick * 0.8f, r * 0.12f))
+
     c.save()
     c.rotate(cut)
-    val w = r * halfChord(kind, cut) * 1.01f
-    c.drawBitmap(inside, null, RectF(-w, -r * 0.34f, w, r * 0.34f), paint)
+    c.drawBitmap(inside, null, RectF(mid - half, -tall, mid + half, tall), paint)
     c.restore()
 }
 

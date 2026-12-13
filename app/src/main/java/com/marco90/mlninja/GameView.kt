@@ -46,12 +46,20 @@ private class Mega(var x: Float, var y: Float) {
     var age = 0f
     var cuts = 0
     var inside = false    // il dito è già dentro
-    var travel = 0f       // strada fatta dal dito dentro al frutto
+    var travel = 0f       // strada fatta dal dito dopo l'ultimo taglio
+    var dirX = 0f         // direzione dell'ultimo taglio
+    var dirY = 0f
+    var lastCut = 0L
     var bump = 0f
 }
 
 private class Drop(var x: Float, var y: Float, var vx: Float, var vy: Float, val color: Int, val r: Float) {
     var life = 0.7f
+}
+
+/** Scritta che sale dal punto del taglio. */
+private class Floating(val text: String, val x: Float, var y: Float) {
+    var life = 1.1f
 }
 
 private class Stain(val x: Float, val y: Float, val color: Int, val shape: Path) {
@@ -101,6 +109,7 @@ class GameView(context: Context) : View(context) {
     private val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
     private val bodies = ArrayList<Body>()
     private val drops = ArrayList<Drop>()
+    private val floating = ArrayList<Floating>()
     private val stains = ArrayList<Stain>()
     private val trail = ArrayList<Point>()
     private val buttons = ArrayList<Pair<RectF, () -> Unit>>()
@@ -186,7 +195,7 @@ class GameView(context: Context) : View(context) {
         flush()
         crazyLeft = 0f; mega = null; slowLeft = 0f
         screen = Screen.MENU
-        bodies.clear(); drops.clear(); stains.clear(); trail.clear()
+        bodies.clear(); drops.clear(); stains.clear(); trail.clear(); floating.clear()
     }
 
     private fun start(m: Mode) {
@@ -220,6 +229,8 @@ class GameView(context: Context) : View(context) {
     private fun update(dt: Float) {
         flash = (flash - dt * 2f).coerceAtLeast(0f)
         bannerLeft -= dt
+        floating.forEach { it.life -= dt; it.y -= 70f * unit * dt }
+        floating.removeAll { it.life <= 0f }
         stains.forEach { it.life -= dt }
         stains.removeAll { it.life <= 0f }
         drops.forEach { it.vy += gravity * dt; it.x += it.vx * dt; it.y += it.vy * dt; it.life -= dt }
@@ -311,7 +322,7 @@ class GameView(context: Context) : View(context) {
         }
     }
 
-    /** Un tratto del dito sopra il frutto finale: conta un taglio all'ingresso e uno ogni tanto restando dentro. */
+    /** Un tratto del dito sopra il frutto finale: ogni passata vale un taglio. */
     private fun hitMega(x1: Float, y1: Float, x2: Float, y2: Float) {
         val m = mega ?: return
         if (m.age >= MEGA_SECONDS) return
@@ -324,15 +335,20 @@ class GameView(context: Context) : View(context) {
             m.inside = false
             return
         }
-        m.travel += sqrt(len2)
-        // un taglio entrando, poi uno ogni tratto percorso: più veloce il dito, più tagli
-        val step = radius * 1.4f
-        val made = if (m.inside) (m.travel / step).toInt() else 1
-        if (made == 0) return
-        m.travel = if (m.inside) m.travel - made * step else 0f
+        // conta solo una passata vera: si entra da fuori oppure si torna indietro
+        val len = sqrt(len2)
+        m.travel += len
+        val turned = (dx * m.dirX + dy * m.dirY) / len < -0.3f
+        val swipe = !m.inside || (turned && m.travel > radius * 1.2f)
         m.inside = true
+        val now = SystemClock.uptimeMillis()
+        if (!swipe || now - m.lastCut < MEGA_GAP) return
+        m.travel = 0f
+        m.dirX = dx / len
+        m.dirY = dy / len
+        m.lastCut = now
         val before = m.cuts
-        m.cuts = min(m.cuts + made, MEGA_CUTS)
+        m.cuts = min(m.cuts + 1, MEGA_CUTS)
         m.bump = 1f
         val points = m.cuts / 4 - before / 4   // un punto ogni 4 tagli
         score += points
@@ -450,7 +466,7 @@ class GameView(context: Context) : View(context) {
             nextWave = 0f
             show("GHIACCIO!")
         }
-        if (b.kind == Kind.TIME) { timeLeft += 2f; show("+2 SECONDI") }
+        if (b.kind == Kind.TIME) { timeLeft += 2f; floating.add(Floating("+2 Sec", b.x, b.y)) }
         if (b.kind == Kind.CRAZY && !bonus) startCrazy()
         combo++
         comboX = b.x
@@ -557,6 +573,9 @@ class GameView(context: Context) : View(context) {
             c.drawCircle(it.x, it.y, it.r, paint)
         }
         drawTrail(c, now)
+        if (screen == Screen.PLAY || screen == Screen.PAUSED) {
+            floating.forEach { label(c, it.text, it.x, it.y, 34f, 0xFFD8F56A.toInt()) }
+        }
         when (screen) {
             Screen.MENU -> drawMenu(c, now)
             Screen.SHOP -> drawShop(c, now)
@@ -945,6 +964,7 @@ class GameView(context: Context) : View(context) {
         const val MEGA_SECONDS = 5f
         const val MEGA_CUTS = 60
         const val MEGA_ZOOM = 0.35f
+        const val MEGA_GAP = 75L      // al massimo circa 13 tagli al secondo
         val NORMAL = listOf(Kind.ORANGE, Kind.APPLE, Kind.MELON, Kind.LEMON, Kind.KIWI, Kind.PLUM,
             Kind.BANANA, Kind.MANGO, Kind.PEACH, Kind.LIME, Kind.AVOCADO, Kind.STRAWBERRY)
         /** La prima uscita è più vicina, così i bonus si vedono anche nella partita da 60 secondi. */

@@ -117,4 +117,31 @@ class PreviewTest {
         File("build").mkdirs()
         File("build/ghiaccio.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /** Banana, mango e pera tagliati con varie inclinazioni, le due metà appena separate. */
+    @Test
+    fun disegnaTagli() {
+        val r = 80f
+        val cell = 300
+        val kinds = listOf(Kind.BANANA, Kind.MANGO, Kind.TIME)
+        val angles = floatArrayOf(0f, 35f, 70f, 110f, 150f)
+        val image = Bitmap.createBitmap(cell * angles.size, cell * kinds.size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(image)
+        c.drawColor(0xFF4A2714.toInt())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        kinds.forEachIndexed { row, kind ->
+            angles.forEachIndexed { col, cut ->
+                for (side in intArrayOf(1, -1)) {
+                    val n = Math.toRadians(cut + 90.0)
+                    c.save()
+                    c.translate(cell * (col + 0.5f) + (cos(n) * 40 * side).toFloat(),
+                        cell * (row + 0.5f) + (sin(n) * 40 * side).toFloat())
+                    drawHalf(c, kind, sprite(kind, r), face(kind, r), r, cut, side, paint)
+                    c.restore()
+                }
+            }
+        }
+        File("build").mkdirs()
+        File("build/tagli.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

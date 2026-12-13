@@ -29,7 +29,7 @@ enum class Kind(val skin: Int, val flesh: Int, val juice: Int, val size: Float) 
     STRAWBERRY(0xFFE8233B.toInt(), 0xFFFF5C6C.toInt(), 0xFFFF4A5E.toInt(), 0.95f),
     GOLD(0xFFFFC400.toInt(), 0xFFFFF1A8.toInt(), 0xFFFFE066.toInt(), 0.95f),
     ICE(0xFF4FC3F7.toInt(), 0xFFE1F5FE.toInt(), 0xFFB3E5FC.toInt(), 0.95f),
-    TIME(0xFFB8D63C.toInt(), 0xFFF4FBD8.toInt(), 0xFFC5E86B.toInt(), 1.0f),
+    TIME(0xFFCBDB3A.toInt(), 0xFFFBF7DC.toInt(), 0xFFC5E86B.toInt(), 1.0f),
     CRAZY(0xFFF0318C.toInt(), 0xFFFDF4F8.toInt(), 0xFFFF5FAE.toInt(), 1.05f),
     MEGA(0xFFF2A516.toInt(), 0xFFFFE45C.toInt(), 0xFFFFD93B.toInt(), 2.0f),
     BOMB(0xFF2B2B33.toInt(), 0, 0, 1.0f);
@@ -58,7 +58,7 @@ fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
 
 private fun alpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a shl 24)
 
-private fun outline(kind: Kind, r: Float): Path {
+fun outline(kind: Kind, r: Float): Path {
     val p = Path()
     when (kind) {
         Kind.APPLE -> {
@@ -109,13 +109,13 @@ private fun outline(kind: Kind, r: Float): Path {
             p.close()
         }
         Kind.TIME -> {
-            p.moveTo(r * 0.02f, -r * 1.08f)
-            p.cubicTo(r * 0.45f, -r * 1.08f, r * 0.38f, -r * 0.55f, r * 0.55f, -r * 0.25f)
-            p.cubicTo(r * 0.72f, r * 0.02f, r * 1.02f, r * 0.2f, r * 0.98f, r * 0.62f)
-            p.cubicTo(r * 0.94f, r * 1.08f, r * 0.45f, r * 1.14f, 0f, r * 1.04f)
-            p.cubicTo(-r * 0.45f, r * 1.14f, -r * 0.94f, r * 1.08f, -r * 0.98f, r * 0.62f)
-            p.cubicTo(-r * 1.02f, r * 0.2f, -r * 0.72f, r * 0.02f, -r * 0.55f, -r * 0.25f)
-            p.cubicTo(-r * 0.38f, -r * 0.55f, -r * 0.42f, -r * 1.08f, r * 0.02f, -r * 1.08f)
+            p.moveTo(r * 0.12f, -r * 1.12f)
+            p.cubicTo(r * 0.46f, -r * 1.1f, r * 0.5f, -r * 0.72f, r * 0.5f, -r * 0.42f)
+            p.cubicTo(r * 0.52f, -r * 0.1f, r * 1.04f, r * 0.08f, r * 1.02f, r * 0.55f)
+            p.cubicTo(r * 1.0f, r * 1.04f, r * 0.52f, r * 1.18f, 0f, r * 1.14f)
+            p.cubicTo(-r * 0.56f, r * 1.18f, -r * 1.06f, r * 0.98f, -r * 1.0f, r * 0.48f)
+            p.cubicTo(-r * 0.94f, r * 0.02f, -r * 0.46f, -r * 0.08f, -r * 0.34f, -r * 0.46f)
+            p.cubicTo(-r * 0.24f, -r * 0.82f, -r * 0.24f, -r * 1.12f, r * 0.12f, -r * 1.12f)
             p.close()
         }
         Kind.MEGA -> p.addOval(-r * 0.82f, -r * 0.8f, r * 0.82f, r * 1.12f, Path.Direction.CW)
@@ -259,17 +259,16 @@ fun sprite(kind: Kind, r: Float): Bitmap {
             }
         }
         Kind.TIME -> {
-            // guancia rossa al sole, ombra verde e lentiggini
-            c.drawCircle(r * 0.55f, r * 0.45f, r * 0.75f, fillPaint().apply {
-                shader = RadialGradient(r * 0.55f, r * 0.45f, r * 0.75f,
-                    0xCCE86A2C.toInt(), 0x00E86A2C, Shader.TileMode.CLAMP)
+            // liscia come l'emoji: giallo caldo sulla pancia, verde sul collo
+            c.drawCircle(r * 0.4f, r * 0.55f, r * 0.95f, fillPaint().apply {
+                shader = RadialGradient(r * 0.4f, r * 0.55f, r * 0.95f,
+                    0xCCFFD42A.toInt(), 0x00FFD42A, Shader.TileMode.CLAMP)
             })
-            c.drawCircle(-r * 0.7f, r * 0.8f, r * 0.7f, fillPaint().apply {
-                shader = RadialGradient(-r * 0.7f, r * 0.8f, r * 0.7f,
-                    0x885C8F1E.toInt(), 0x005C8F1E, Shader.TileMode.CLAMP)
+            c.drawCircle(-r * 0.1f, -r * 0.95f, r * 0.9f, fillPaint().apply {
+                shader = RadialGradient(-r * 0.1f, -r * 0.95f, r * 0.9f,
+                    0xAA7FB52A.toInt(), 0x007FB52A, Shader.TileMode.CLAMP)
             })
-            dots(c, r, 150, r * 0.015f, alpha(0xFF7A5A12.toInt(), 150))
-            dots(c, r, 60, r * 0.011f, alpha(0xFFFFF7B0.toInt(), 170), r * 0.04f, r * 0.03f)
+            dots(c, r, 45, r * 0.012f, alpha(0xFF8A7A1E.toInt(), 110))
         }
         Kind.BANANA -> {
             val ridge = linePaint(alpha(0xFFB8860B.toInt(), 170), r * 0.04f)
@@ -363,18 +362,7 @@ fun sprite(kind: Kind, r: Float): Bitmap {
             c.drawCircle(r * 0.55f, -r * 1.3f, r * 0.09f, fillPaint(0xFFFFF176.toInt()))
         }
         Kind.APPLE -> { stem(c, r, -r * 0.62f); leaf(c, r, 0f, -r * 0.72f) }
-        Kind.TIME -> {
-            stem(c, r, -r * 1.06f)
-            leaf(c, r, r * 0.02f, -r * 1.12f)
-            // targhetta del bonus
-            c.drawCircle(0f, r * 0.5f, r * 0.4f, fillPaint(0xF2FFFFFF.toInt()))
-            c.drawCircle(0f, r * 0.5f, r * 0.4f, linePaint(INK, r * 0.065f))
-            c.drawText("+2", 0f, r * 0.65f, fillPaint(0xFF2F6B12.toInt()).apply {
-                textSize = r * 0.44f
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-            })
-        }
+        Kind.TIME -> { stem(c, r, -r * 1.1f); leaf(c, r, r * 0.08f, -r * 1.16f) }
         Kind.BANANA -> {
             val stalk = Path()
             stalk.moveTo(r * 1.13f, -r * 0.82f)
@@ -465,7 +453,7 @@ fun sprite(kind: Kind, r: Float): Bitmap {
         c.restore()
         c.drawCircle(-r * 0.67f, -r * 0.12f, r * 0.055f, fillPaint(0xAAFFFFFF.toInt()))
     }
-    if (kind.special) {
+    if (kind.special && kind != Kind.TIME) {
         sparkle(c, r * 0.5f, -r * 0.35f, r * 0.28f)
         sparkle(c, -r * 0.3f, r * 0.55f, r * 0.2f)
         sparkle(c, r * 1.05f, r * 0.55f, r * 0.16f)
@@ -541,10 +529,13 @@ fun face(kind: Kind, r: Float): Bitmap {
             sparkle(c, 0f, 0f, r * 0.4f)
         }
         Kind.ICE -> ring(6, 0.35f, 0.05f, 0.38f, alpha(Color.WHITE, 220))
-        Kind.TIME -> ring(12, 0.6f, 0.025f, 0.09f, 0xFF5C8F2A.toInt()).also {
-            val hand = linePaint(0xFF3E6B18.toInt(), r * 0.09f)
-            c.drawLine(0f, 0f, 0f, -r * 0.45f, hand)
-            c.drawLine(0f, 0f, r * 0.3f, r * 0.12f, hand)
+        Kind.TIME -> {
+            // polpa chiara, torsolo e due semi
+            c.drawCircle(0f, 0f, r * 0.34f, fillPaint(0xFFF1E6B4.toInt()))
+            ring(10, 0.5f, 0.012f, 0.18f, alpha(0xFFD9CF92.toInt(), 130))
+            for (x in floatArrayOf(-0.12f, 0.12f)) {
+                c.drawOval(r * (x - 0.07f), -r * 0.17f, r * (x + 0.07f), r * 0.17f, fillPaint(0xFF5D3418.toInt()))
+            }
         }
         Kind.CRAZY -> {
             ring(17, 0.62f, 0.028f, 0.045f, 0xFF241019.toInt())
