@@ -196,7 +196,7 @@ class GameView(context: Context) : View(context) {
         score = 0; lives = 3; elapsed = 0f; nextWave = 0.6f; slowLeft = 0f
         flash = 0f; bannerLeft = 0f; combo = 0; newRecord = false
         unlockedNow = ""
-        SCHEDULE.keys.forEach { plan(it) }
+        SCHEDULE.keys.forEach { plan(it, FIRST) }
         before = unlocked()
         timeLeft = m.seconds.toFloat()
     }
@@ -387,8 +387,8 @@ class GameView(context: Context) : View(context) {
         nextWave = if (frozen) 0.8f else 1.9f - level * 0.6f + Random.nextFloat() * 0.4f
     }
 
-    private fun plan(kind: Kind) {
-        val (from, to) = SCHEDULE.getValue(kind)
+    private fun plan(kind: Kind, times: Map<Kind, Pair<Float, Float>> = SCHEDULE) {
+        val (from, to) = times.getValue(kind)
         due[kind] = elapsed + from + Random.nextFloat() * (to - from)
     }
 
@@ -947,6 +947,13 @@ class GameView(context: Context) : View(context) {
         const val MEGA_ZOOM = 0.35f
         val NORMAL = listOf(Kind.ORANGE, Kind.APPLE, Kind.MELON, Kind.LEMON, Kind.KIWI, Kind.PLUM,
             Kind.BANANA, Kind.MANGO, Kind.PEACH, Kind.LIME, Kind.AVOCADO, Kind.STRAWBERRY)
+        /** La prima uscita è più vicina, così i bonus si vedono anche nella partita da 60 secondi. */
+        val FIRST = mapOf(
+            Kind.CRAZY to (20f to 30f),
+            Kind.ICE to (10f to 18f),
+            Kind.TIME to (15f to 25f),
+            Kind.GOLD to (8f to 15f)
+        )
         /** Ogni quanti secondi di gioco (da, a) esce ciascun bonus. */
         val SCHEDULE = linkedMapOf(
             Kind.CRAZY to (40f to 60f),
