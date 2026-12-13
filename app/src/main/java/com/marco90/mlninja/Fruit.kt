@@ -448,10 +448,11 @@ fun sprite(kind: Kind, r: Float): Bitmap {
     // riflessi lucidi (il kiwi è peloso, quindi opaco)
     if (kind != Kind.KIWI) {
         c.save()
+        c.clipPath(body)   // sui frutti stretti il riflesso non deve uscire dalla buccia
         c.rotate(-38f, -r * 0.42f, -r * 0.42f)
         c.drawOval(-r * 0.7f, -r * 0.55f, -r * 0.14f, -r * 0.3f, fillPaint(0xAAFFFFFF.toInt()))
         c.restore()
-        c.drawCircle(-r * 0.67f, -r * 0.12f, r * 0.055f, fillPaint(0xAAFFFFFF.toInt()))
+        if (kind != Kind.BANANA && kind != Kind.TIME) c.drawCircle(-r * 0.67f, -r * 0.12f, r * 0.055f, fillPaint(0xAAFFFFFF.toInt()))
     }
     if (kind.special && kind != Kind.TIME) {
         sparkle(c, r * 0.5f, -r * 0.35f, r * 0.28f)
