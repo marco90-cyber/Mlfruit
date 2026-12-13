@@ -28,7 +28,7 @@ enum class Mode(val title: String, val hint: String, val seconds: Int, val color
     ZEN("Zen", "90 secondi senza bombe", 90, 0xFF2F7D32.toInt())
 }
 
-private enum class Screen { MENU, PLAY, PAUSED, OVER }
+private enum class Screen { MENU, SHOP, PLAY, PAUSED, OVER }
 
 private class Body(
     val kind: Kind, var x: Float, var y: Float, var vx: Float, var vy: Float,
@@ -78,6 +78,11 @@ class GameView(context: Context) : View(context) {
     // il filtro evita i bordi seghettati quando il frutto ruota
     private val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var board: Bitmap? = null
+    private val thumbs = HashMap<Backdrop, Bitmap>()
+    private var blade = saved(Blade.values(), "blade")
+    private var scenery = saved(Backdrop.values(), "backdrop")
+    private val pending = IntArray(Stat.values().size)   // contatori non ancora salvati
+    private var unlockedNow = ""
     private val bodies = ArrayList<Body>()
     private val drops = ArrayList<Drop>()
     private val stains = ArrayList<Stain>()
@@ -99,8 +104,10 @@ class GameView(context: Context) : View(context) {
         gravity = h * 0.85f
         sprites.values.forEach { it.recycle() }
         sprites.clear()
-        board?.recycle()
-        board = wood(w, h, unit)
+        loadBoard(w, h)
+        thumbs.values.forEach { it.recycle() }
+        thumbs.clear()
+        Backdrop.values().forEach { thumbs[it] = backdrop(it, (96 * unit).toInt(), (104 * unit).toInt(), unit * 0.3f) }
         faces.values.forEach { it.recycle() }
         faces.clear()
         Kind.values().forEach {
@@ -109,9 +116,33 @@ class GameView(context: Context) : View(context) {
         }
     }
 
+    private fun loadBoard(w: Int, h: Int) {
+        board?.recycle()
+        board = backdrop(scenery, w, h, unit)
+    }
+
+    private fun <T : Enum<T>> saved(all: Array<T>, key: String): T =
+        all.firstOrNull { it.name == prefs.getString(key, null) } ?: all[0]
+
+    private fun total(stat: Stat) = prefs.getInt("tot_${stat.name}", 0) + pending[stat.ordinal]
+
+    private fun count(stat: Stat, n: Int = 1) { pending[stat.ordinal] += n }
+
+    private fun unlocked(): List<String> =
+        Blade.values().filter { total(it.stat) >= it.need }.map { "lama ${it.title}" } +
+            Backdrop.values().filter { total(it.stat) >= it.need }.map { "sfondo ${it.title}" }
+
+    private fun flush() {
+        val edit = prefs.edit()
+        Stat.values().forEach { edit.putInt("tot_${it.name}", total(it)) }
+        edit.apply()
+        pending.fill(0)
+    }
+
     fun pause() {
         if (screen == Screen.PLAY) {
             endSwipe()
+            flush()
             screen = Screen.PAUSED
             invalidate()
         }
@@ -129,6 +160,7 @@ class GameView(context: Context) : View(context) {
     }
 
     private fun toMenu() {
+        flush()
         screen = Screen.MENU
         bodies.clear(); drops.clear(); stains.clear(); trail.clear()
     }
@@ -139,11 +171,17 @@ class GameView(context: Context) : View(context) {
         screen = Screen.PLAY
         score = 0; lives = 3; elapsed = 0f; nextWave = 0.6f; slowLeft = 0f
         flash = 0f; bannerLeft = 0f; combo = 0; newRecord = false
+        unlockedNow = ""
+        before = unlocked()
         timeLeft = m.seconds.toFloat()
     }
 
+    private var before: List<String> = emptyList()
+
     private fun gameOver() {
         endSwipe()
+        unlockedNow = (unlocked() - before.toSet()).joinToString(", ")
+        flush()
         screen = Screen.OVER
         overAt = SystemClock.uptimeMillis()
         newRecord = score > record(mode)
@@ -260,7 +298,10 @@ class GameView(context: Context) : View(context) {
         stains.add(Stain(b.x, b.y, b.kind.juice, splash(radius * b.kind.size)))
         if (stains.size > 12) stains.removeAt(0)
 
-        score += if (b.kind == Kind.GOLD) 5 else 1
+        val points = if (b.kind == Kind.GOLD) 5 else 1
+        score += points
+        count(Stat.POINTS, points)
+        count(Stat.FRUIT)
         if (b.kind == Kind.GOLD) show("ORO +5")
         if (b.kind == Kind.ICE) { slowLeft = 4f; show("GHIACCIO!") }
         combo++
@@ -286,6 +327,8 @@ class GameView(context: Context) : View(context) {
     private fun closeCombo() {
         if (combo >= 3) {
             score += combo
+            count(Stat.POINTS, combo)
+            count(Stat.COMBOS)
             show("COMBO x$combo!")
             buzz(40)
         }
@@ -365,6 +408,7 @@ class GameView(context: Context) : View(context) {
         drawTrail(c, now)
         when (screen) {
             Screen.MENU -> drawMenu(c)
+            Screen.SHOP -> drawShop(c, now)
             Screen.PLAY -> drawHud(c)
             Screen.PAUSED -> drawPause(c)
             Screen.OVER -> drawOver(c)
@@ -404,18 +448,9 @@ class GameView(context: Context) : View(context) {
 
     private fun drawTrail(c: Canvas, now: Long) {
         trail.removeAll { now - it.t > TRAIL_MS }
-        for (i in 1 until trail.size) {
-            val a = trail[i - 1]
-            val b = trail[i]
-            val k = i / trail.size.toFloat()
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.color = 0x889FE8FF.toInt()
-            paint.strokeWidth = 18f * unit * k
-            c.drawLine(a.x, a.y, b.x, b.y, paint)
-            paint.color = Color.WHITE
-            paint.strokeWidth = 9f * unit * k
-            c.drawLine(a.x, a.y, b.x, b.y, paint)
-        }
+        val pts = FloatArray(trail.size * 2)
+        trail.forEachIndexed { i, p -> pts[i * 2] = p.x; pts[i * 2 + 1] = p.y }
+        drawBlade(c, pts, blade, unit, now, paint)
     }
 
     private fun label(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int,
@@ -461,7 +496,73 @@ class GameView(context: Context) : View(context) {
             button(c, y, 80f, m.color, m.title, "${m.hint} · record ${record(m)}") { start(m) }
             y += 96f * unit
         }
-        label(c, "Scorri il dito sulla frutta per tagliarla", cx, y + 30f * unit, 15f, CREAM)
+        button(c, y, 60f, 0xFF6B3A1F.toInt(), "Lame e sfondi") { screen = Screen.SHOP }
+        label(c, "Scorri il dito sulla frutta per tagliarla", cx, y + 92f * unit, 15f, CREAM)
+    }
+
+    private fun tile(c: Canvas, box: RectF, selected: Boolean) {
+        paint.color = if (selected) YELLOW else 0xFF2A1208.toInt()
+        c.drawRoundRect(box, 16f * unit, 16f * unit, paint)
+        paint.color = 0xEE2A1208.toInt()
+        c.drawRoundRect(RectF(box).apply { inset(4f * unit, 4f * unit) }, 12f * unit, 12f * unit, paint)
+        paint.alpha = 255
+    }
+
+    private fun status(stat: Stat, need: Int, selected: Boolean) = when {
+        selected -> "In uso"
+        total(stat) >= need -> "Tocca per usarla"
+        else -> "${total(stat)} / $need ${stat.label}"
+    }
+
+    private fun drawShop(c: Canvas, now: Long) {
+        shade(c)
+        val w = 320f * unit
+        val left = (width - w) / 2f
+        var y = height / 2f - 325f * unit
+        label(c, "Lame", width / 2f, y + 40f * unit, 36f, YELLOW)
+        y += 56f * unit
+        for (item in Blade.values()) {
+            val box = RectF(left, y, left + w, y + 66f * unit)
+            val open = total(item.stat) >= item.need
+            tile(c, box, item == blade)
+            val pts = FloatArray(24)
+            for (i in 0 until 12) {
+                pts[i * 2] = left + (20f + i * 7f) * unit
+                pts[i * 2 + 1] = y + (44f - sin(i / 11f * 2.2f) * 24f) * unit
+            }
+            drawBlade(c, pts, item, unit, now, paint)
+            label(c, item.title, left + 118f * unit, y + 30f * unit, 19f,
+                if (open) Color.WHITE else 0xFFA98A75.toInt(), Paint.Align.LEFT, outline = false)
+            label(c, status(item.stat, item.need, item == blade), left + 118f * unit, y + 50f * unit, 13f,
+                CREAM, Paint.Align.LEFT, outline = false)
+            if (open) buttons.add(box to {
+                blade = item
+                prefs.edit().putString("blade", item.name).apply()
+            })
+            y += 74f * unit
+        }
+        label(c, "Sfondi", width / 2f, y + 38f * unit, 36f, YELLOW)
+        y += 54f * unit
+        Backdrop.values().forEachIndexed { i, item ->
+            val x = left + i * 108f * unit
+            val box = RectF(x, y, x + 104f * unit, y + 112f * unit)
+            val open = total(item.stat) >= item.need
+            tile(c, box, item == scenery)
+            thumbs[item]?.let { c.drawBitmap(it, x + 4f * unit, y + 4f * unit, smooth) }
+            if (!open) {
+                paint.color = 0xAA000000.toInt()
+                c.drawRect(x + 4f * unit, y + 4f * unit, x + 100f * unit, y + 108f * unit, paint)
+                paint.alpha = 255
+                label(c, "${total(item.stat)}/${item.need}", box.centerX(), box.centerY() + 6f * unit, 17f, Color.WHITE)
+            }
+            label(c, item.title, box.centerX(), box.bottom + 20f * unit, 15f, Color.WHITE)
+            if (open) buttons.add(box to {
+                scenery = item
+                prefs.edit().putString("backdrop", item.name).apply()
+                loadBoard(width, height)
+            })
+        }
+        button(c, y + 146f * unit, 56f, 0xFF6B3A1F.toInt(), "Indietro") { toMenu() }
     }
 
     private fun drawHud(c: Canvas) {
@@ -499,6 +600,9 @@ class GameView(context: Context) : View(context) {
         label(c, "Fine partita", cx, mid - 170f * unit, 46f, Color.WHITE)
         label(c, "$score", cx, mid - 80f * unit, 84f, YELLOW)
         label(c, if (newRecord) "Nuovo record!" else "Record ${record(mode)}", cx, mid - 40f * unit, 22f, CREAM)
+        if (unlockedNow.isNotEmpty()) {
+            label(c, "Sbloccato: $unlockedNow", cx, mid - 14f * unit, 16f, YELLOW)
+        }
         button(c, mid, 64f, mode.color, "Rigioca") { start(mode) }
         button(c, mid + 80f * unit, 64f, 0xFF6B3A1F.toInt(), "Menu") { toMenu() }
     }

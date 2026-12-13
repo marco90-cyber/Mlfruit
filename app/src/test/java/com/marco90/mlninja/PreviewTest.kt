@@ -3,8 +3,10 @@ package com.marco90.mlninja
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.view.MotionEvent
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -63,5 +65,39 @@ class PreviewTest {
         }
         File("build").mkdirs()
         File("build/scena.png").outputStream().use { scene.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** La partita vera: menu e schermata lame e sfondi, più i tre sfondi con le quattro lame. */
+    @Test
+    fun disegnaNegozio() {
+        val w = 390
+        val h = 844
+        val sheet = Bitmap.createBitmap(w * 5, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(sheet)
+        val view = GameView(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, w, h)
+        view.draw(c)
+        // tocco sul pulsante "Lame e sfondi"
+        val tap = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, w / 2f, h / 2f - 250f + 90f + 3 * 96f + 30f, 0)
+        view.onTouchEvent(tap)
+        c.save()
+        c.translate(w.toFloat(), 0f)
+        view.draw(c)
+        c.restore()
+        Backdrop.values().forEachIndexed { i, b ->
+            c.save()
+            c.translate(w * (i + 2f), 0f)
+            c.drawBitmap(backdrop(b, w, h, 1f), 0f, 0f, null)
+            Blade.values().forEachIndexed { j, blade ->
+                val pts = FloatArray(30) { k ->
+                    val t = k / 2 / 14f
+                    if (k % 2 == 0) 90f + t * 210f else 180f + j * 140f - sin(t * 2.4).toFloat() * 70f
+                }
+                drawBlade(c, pts, blade, 1f, 500L, Paint(Paint.ANTI_ALIAS_FLAG))
+            }
+            c.restore()
+        }
+        File("build").mkdirs()
+        File("build/negozio.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
