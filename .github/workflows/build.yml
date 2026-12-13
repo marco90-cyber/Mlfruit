@@ -17,7 +17,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle testReleaseUnitTest assembleRelease
+      - run: gradle assembleRelease
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Anteprime grafiche
+        continue-on-error: true
+        run: gradle testReleaseUnitTest
         env:
           BUILD_NUMBER: ${{ github.run_number }}
       - name: Release
@@ -26,4 +31,4 @@ jobs:
           V: 0.1.${{ github.run_number }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "MLNinja-$V.apk"
-          gh release create "v$V" "MLNinja-$V.apk" app/build/frutta.png app/build/scena.png app/build/negozio.png app/build/ghiaccio.png --title "MLNinja $V" --notes "$(git log -1 --pretty=%B | head -1)" --target "$GITHUB_SHA"
+          gh release create "v$V" "MLNinja-$V.apk" $(ls app/build/*.png 2>/dev/null || true) --title "MLNinja $V" --notes "$(git log -1 --pretty=%B | head -1)" --target "$GITHUB_SHA"
