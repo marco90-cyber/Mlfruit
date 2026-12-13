@@ -22,9 +22,13 @@ enum class Kind(val skin: Int, val flesh: Int, val juice: Int, val size: Float) 
     PLUM(0xFF7B3FA0.toInt(), 0xFFF2A93B.toInt(), 0xFFB565D9.toInt(), 0.85f),
     GOLD(0xFFFFC400.toInt(), 0xFFFFF1A8.toInt(), 0xFFFFE066.toInt(), 0.95f),
     ICE(0xFF4FC3F7.toInt(), 0xFFE1F5FE.toInt(), 0xFFB3E5FC.toInt(), 0.95f),
+    TIME(0xFF7CC943.toInt(), 0xFFF4FBD8.toInt(), 0xFFC5E86B.toInt(), 1.0f),
+    CRAZY(0xFFF0318C.toInt(), 0xFFFDF4F8.toInt(), 0xFFFF5FAE.toInt(), 1.05f),
+    MEGA(0xFFF2A516.toInt(), 0xFFFFE45C.toInt(), 0xFFFFD93B.toInt(), 2.0f),
     BOMB(0xFF2B2B33.toInt(), 0, 0, 1.0f);
 
-    val special get() = this == GOLD || this == ICE
+    /** Frutti bonus: se li manchi non perdi vite. */
+    val special get() = this == GOLD || this == ICE || this == TIME || this == CRAZY || this == MEGA
 }
 
 private const val INK = 0xFF2A1208.toInt()
@@ -66,6 +70,15 @@ private fun outline(kind: Kind, r: Float): Path {
             p.cubicTo(-r * 0.95f, r * 0.85f, -r * 1.1f, r * 0.14f, -r * 1.25f, 0f)
             p.close()
         }
+        Kind.TIME -> {
+            p.moveTo(0f, -r)
+            p.cubicTo(r * 0.6f, -r, r * 0.35f, -r * 0.35f, r * 0.75f, -r * 0.05f)
+            p.cubicTo(r * 1.3f, r * 0.45f, r * 0.85f, r * 1.12f, 0f, r * 1.1f)
+            p.cubicTo(-r * 0.85f, r * 1.12f, -r * 1.3f, r * 0.45f, -r * 0.75f, -r * 0.05f)
+            p.cubicTo(-r * 0.35f, -r * 0.35f, -r * 0.6f, -r, 0f, -r)
+            p.close()
+        }
+        Kind.MEGA -> p.addOval(-r * 0.82f, -r * 0.8f, r * 0.82f, r * 1.12f, Path.Direction.CW)
         Kind.KIWI -> p.addOval(-r * 1.08f, -r * 0.92f, r * 1.08f, r * 0.92f, Path.Direction.CW)
         Kind.PLUM -> p.addOval(-r * 0.95f, -r, r * 0.95f, r, Path.Direction.CW)
         else -> p.addCircle(0f, 0f, r, Path.Direction.CW)
@@ -205,6 +218,21 @@ fun sprite(kind: Kind, r: Float): Bitmap {
                 c.drawLine(x * 0.55f, y * 0.55f, cos(a - 0.5f) * r * 0.85f, sin(a - 0.5f) * r * 0.85f, facet)
             }
         }
+        Kind.TIME -> dots(c, r, 90, r * 0.017f, alpha(0xFF2F6B12.toInt(), 110))
+        Kind.CRAZY -> dots(c, r, 70, r * 0.02f, alpha(0xFFFFC1DD.toInt(), 150))
+        Kind.MEGA -> {
+            val cross = linePaint(alpha(0xFF8A4B08.toInt(), 210), r * 0.035f)
+            var k = -2.4f
+            while (k <= 2.4f) {
+                c.drawLine(-r, (k - 0.8f) * r, r, (k + 0.8f) * r, cross)
+                c.drawLine(-r, (k + 0.8f) * r, r, (k - 0.8f) * r, cross)
+                k += 0.36f
+            }
+            for (i in -4..5) for (j in -3..3) {
+                val x = j * r * 0.3f + if (i % 2 == 0) 0f else r * 0.15f
+                c.drawCircle(x, i * r * 0.225f, r * 0.035f, fillPaint(0xFF7A3E06.toInt()))
+            }
+        }
         Kind.BOMB -> c.drawCircle(0f, 0f, r * 0.7f, linePaint(alpha(Color.WHITE, 25), r * 0.08f))
     }
     // luce riflessa sul bordo in basso a destra
@@ -237,6 +265,53 @@ fun sprite(kind: Kind, r: Float): Bitmap {
             c.drawCircle(r * 0.55f, -r * 1.3f, r * 0.09f, fillPaint(0xFFFFF176.toInt()))
         }
         Kind.APPLE -> { stem(c, r, -r * 0.62f); leaf(c, r, 0f, -r * 0.72f) }
+        Kind.TIME -> {
+            stem(c, r, -r)
+            leaf(c, r, 0f, -r * 1.04f)
+            // l'orologio sulla pancia
+            c.drawCircle(0f, r * 0.45f, r * 0.46f, fillPaint(Color.WHITE))
+            c.drawCircle(0f, r * 0.45f, r * 0.46f, linePaint(INK, r * 0.08f))
+            val hand = linePaint(INK, r * 0.08f)
+            c.drawLine(0f, r * 0.45f, 0f, r * 0.14f, hand)
+            c.drawLine(0f, r * 0.45f, r * 0.22f, r * 0.55f, hand)
+        }
+        Kind.CRAZY -> {
+            // squame del frutto del drago
+            for ((x, y, a) in listOf(Triple(-0.85f, -0.35f, -55f), Triple(0.85f, -0.35f, 55f),
+                    Triple(-0.8f, 0.45f, -110f), Triple(0.8f, 0.45f, 110f), Triple(0f, -0.92f, 0f),
+                    Triple(-0.35f, 0.2f, -20f), Triple(0.4f, 0.5f, 25f))) {
+                val scale = Path()
+                scale.moveTo(-r * 0.2f, r * 0.1f)
+                scale.quadTo(-r * 0.08f, -r * 0.2f, r * 0.04f, -r * 0.45f)
+                scale.quadTo(r * 0.06f, -r * 0.15f, r * 0.2f, r * 0.1f)
+                scale.close()
+                c.save()
+                c.translate(x * r, y * r)
+                c.rotate(a)
+                c.drawPath(scale, fillPaint().apply {
+                    shader = LinearGradient(0f, r * 0.1f, 0f, -r * 0.45f,
+                        0xFFF0318C.toInt(), 0xFF8EDB4A.toInt(), Shader.TileMode.CLAMP)
+                })
+                c.drawPath(scale, linePaint(INK, r * 0.045f))
+                c.restore()
+            }
+        }
+        Kind.MEGA -> {
+            // ciuffo dell'ananas
+            for ((a, len) in listOf(-48f to 0.55f, 48f to 0.55f, -26f to 0.66f, 26f to 0.66f, 0f to 0.72f)) {
+                val blade = Path()
+                blade.moveTo(-r * 0.14f, 0f)
+                blade.quadTo(-r * 0.12f, -r * len * 0.6f, 0f, -r * len)
+                blade.quadTo(r * 0.12f, -r * len * 0.6f, r * 0.14f, 0f)
+                blade.close()
+                c.save()
+                c.translate(0f, -r * 0.74f)
+                c.rotate(a)
+                c.drawPath(blade, fillPaint(if (a == 0f) 0xFF4CAF3C.toInt() else 0xFF2E7D32.toInt()))
+                c.drawPath(blade, linePaint(INK, r * 0.045f))
+                c.restore()
+            }
+        }
         Kind.PLUM -> { stem(c, r, -r); leaf(c, r, -r * 0.04f, -r * 1.02f) }
         Kind.MELON -> {
             val curl = Path()
@@ -342,6 +417,20 @@ fun face(kind: Kind, r: Float): Bitmap {
             sparkle(c, 0f, 0f, r * 0.4f)
         }
         Kind.ICE -> ring(6, 0.35f, 0.05f, 0.38f, alpha(Color.WHITE, 220))
+        Kind.TIME -> ring(12, 0.6f, 0.025f, 0.09f, 0xFF5C8F2A.toInt()).also {
+            val hand = linePaint(0xFF3E6B18.toInt(), r * 0.09f)
+            c.drawLine(0f, 0f, 0f, -r * 0.45f, hand)
+            c.drawLine(0f, 0f, r * 0.3f, r * 0.12f, hand)
+        }
+        Kind.CRAZY -> {
+            ring(17, 0.62f, 0.028f, 0.045f, 0xFF241019.toInt())
+            ring(11, 0.38f, 0.028f, 0.045f, 0xFF241019.toInt())
+            ring(5, 0.14f, 0.028f, 0.045f, 0xFF241019.toInt())
+        }
+        Kind.MEGA -> {
+            ring(28, 0.52f, 0.022f, 0.24f, alpha(Color.WHITE, 140))
+            c.drawCircle(0f, 0f, r * 0.22f, fillPaint(0xFFFFF3B0.toInt()))
+        }
         Kind.BOMB -> {}
     }
     return bmp

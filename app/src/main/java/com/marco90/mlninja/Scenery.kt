@@ -140,6 +140,7 @@ private fun halfChord(kind: Kind, degrees: Float): Float {
         Kind.LEMON -> 1.2f to 0.85f
         Kind.KIWI -> 1.08f to 0.92f
         Kind.PLUM -> 0.95f to 1f
+        Kind.MEGA -> 0.82f to 0.96f
         else -> 1f to 1f
     }
     val t = Math.toRadians(degrees.toDouble())

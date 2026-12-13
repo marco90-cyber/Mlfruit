@@ -38,6 +38,16 @@ private class Body(
 ) {
     var side = 0          // 0 = intero, +1 / -1 = metà tagliata
     var cut = 0f          // angolo del taglio rispetto al frutto
+    var free = false      // uscito durante un bonus: se cade non costa vite
+}
+
+/** Il frutto finale del Crazy: resta al centro e si taglia tante volte. */
+private class Mega(var x: Float, var y: Float) {
+    var age = 0f
+    var cuts = 0
+    var inside = false    // il dito è già dentro
+    var travel = 0f       // strada fatta dal dito dentro al frutto
+    var bump = 0f
 }
 
 private class Drop(var x: Float, var y: Float, var vx: Float, var vy: Float, val color: Int, val r: Float) {
@@ -95,6 +105,9 @@ class GameView(context: Context) : View(context) {
     private val trail = ArrayList<Point>()
     private val buttons = ArrayList<Pair<RectF, () -> Unit>>()
 
+    private var crazyLeft = 0f
+    private var mega: Mega? = null
+    private val bonus get() = crazyLeft > 0f || mega != null
     private var finger = -1
     private var combo = 0
     private var comboX = 0f
@@ -169,6 +182,7 @@ class GameView(context: Context) : View(context) {
 
     private fun toMenu() {
         flush()
+        crazyLeft = 0f; mega = null; slowLeft = 0f
         screen = Screen.MENU
         bodies.clear(); drops.clear(); stains.clear(); trail.clear()
     }
@@ -222,7 +236,7 @@ class GameView(context: Context) : View(context) {
             b.y += b.vy * d
             b.angle += b.spin * d
             if (b.y > height + radius * 2 && b.vy > 0) {
-                if (b.side == 0 && b.kind != Kind.BOMB && !b.kind.special) missed++
+                if (b.side == 0 && b.kind != Kind.BOMB && !b.kind.special && !b.free) missed++
                 it.remove()
             }
         }
@@ -235,12 +249,111 @@ class GameView(context: Context) : View(context) {
             buzz(60)
             if (lives <= 0) { lives = 0; gameOver(); return }
         }
-        if (mode.seconds > 0) {
+        // durante il Crazy il tempo della partita è fermo
+        if (mode.seconds > 0 && !bonus) {
             timeLeft -= dt
             if (timeLeft <= 0f) { timeLeft = 0f; gameOver(); return }
         }
+        if (crazyLeft > 0f) {
+            crazyLeft -= dt
+            nextWave -= dt
+            if (crazyLeft <= 0f) {
+                crazyLeft = 0f
+                mega = Mega(width / 2f, height + radius * 3f)
+                show("TAGLIALO!")
+            } else if (nextWave <= 0f) {
+                repeat(3 + Random.nextInt(3)) { spawn(Kind.values()[Random.nextInt(6)], free = true) }
+                nextWave = 0.6f
+            }
+            return
+        }
+        if (mega != null) {
+            updateMega(dt)
+            return
+        }
         nextWave -= dt
         if (nextWave <= 0f) spawnWave()
+    }
+
+    private fun startCrazy() {
+        crazyLeft = CRAZY_SECONDS
+        slowLeft = 0f
+        nextWave = 0f
+        bodies.removeAll { it.kind == Kind.BOMB }
+        bodies.forEach { it.free = true }
+        show("CRAZY!")
+        buzz(120)
+    }
+
+    private fun updateMega(dt: Float) {
+        val m = mega ?: return
+        m.age += dt
+        m.bump = (m.bump - dt * 5f).coerceAtLeast(0f)
+        val target = height * 0.45f
+        if (m.age < MEGA_SECONDS) {
+            m.y += (target - m.y) * min(dt * 4f, 1f)
+            m.x = width / 2f + sin(m.age * 2.2f) * 36f * unit
+        } else {
+            // non è esploso: se ne va e la partita continua
+            m.y += gravity * (m.age - MEGA_SECONDS) * dt * 2f
+            if (m.y > height + radius * 4f) {
+                mega = null
+                nextWave = 0.8f
+            }
+        }
+    }
+
+    /** Un tratto del dito sopra il frutto finale: conta un taglio all'ingresso e uno ogni tanto restando dentro. */
+    private fun hitMega(x1: Float, y1: Float, x2: Float, y2: Float) {
+        val m = mega ?: return
+        if (m.age >= MEGA_SECONDS) return
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val len2 = dx * dx + dy * dy
+        val t = (((m.x - x1) * dx + (m.y - y1) * dy) / len2).coerceIn(0f, 1f)
+        val reach = radius * Kind.MEGA.size
+        if (hypot(m.x - x1 - dx * t, m.y - y1 - dy * t) > reach) {
+            m.inside = false
+            return
+        }
+        m.travel += sqrt(len2)
+        if (m.inside && m.travel < reach * 1.2f) return
+        m.inside = true
+        m.travel = 0f
+        m.cuts++
+        m.bump = 1f
+        score++
+        count(Stat.POINTS)
+        buzz(18)
+        repeat(8) {
+            val a = Random.nextFloat() * 6.283f
+            val v = (120f + Random.nextFloat() * 320f) * unit
+            drops.add(Drop(m.x, m.y, cos(a) * v, sin(a) * v, Kind.MEGA.juice, (3f + Random.nextFloat() * 5f) * unit))
+        }
+        if (m.cuts >= MEGA_CUTS) megaExplodes(Math.toDegrees(atan2(dy, dx).toDouble()).toFloat())
+    }
+
+    private fun megaExplodes(dir: Float) {
+        val m = mega ?: return
+        mega = null
+        nextWave = 1.8f
+        // l'esplosione taglia tutto quello che c'è a schermo
+        for (b in bodies.filter { it.side == 0 }) {
+            bodies.remove(b)
+            if (b.kind != Kind.BOMB) cutFruit(b, Random.nextFloat() * 180f)
+        }
+        cutFruit(Body(Kind.MEGA, m.x, m.y, 0f, -200f * unit, 0f, 0f), dir)
+        score += MEGA_BONUS
+        count(Stat.POINTS, MEGA_BONUS)
+        repeat(70) {
+            val a = Random.nextFloat() * 6.283f
+            val v = (200f + Random.nextFloat() * 700f) * unit
+            drops.add(Drop(m.x, m.y, cos(a) * v, sin(a) * v,
+                if (it % 2 == 0) Kind.MEGA.juice else Color.WHITE, (4f + Random.nextFloat() * 7f) * unit))
+        }
+        flash = 0.8f
+        show("BOOM! +$MEGA_BONUS")
+        buzz(300)
     }
 
     private fun spawnWave() {
@@ -257,18 +370,21 @@ class GameView(context: Context) : View(context) {
         return when {
             roll < 0.03f -> Kind.GOLD
             roll < 0.06f && mode != Mode.CLASSIC -> Kind.ICE
+            roll < 0.10f && mode != Mode.CLASSIC -> Kind.TIME
+            roll > 0.97f && elapsed > 12f && bodies.none { it.kind == Kind.CRAZY } -> Kind.CRAZY
             else -> Kind.values()[Random.nextInt(6)]
         }
     }
 
-    private fun spawn(kind: Kind) {
+    private fun spawn(kind: Kind, free: Boolean = false) {
         val x = width * (0.12f + Random.nextFloat() * 0.76f)
         val y = height + radius * 1.5f
         val apex = height * (0.14f + Random.nextFloat() * 0.34f)
         val vy = -sqrt(2f * gravity * (y - apex))
         val flight = -vy / gravity
         val vx = (width / 2f - x) / flight * (0.15f + Random.nextFloat() * 0.45f)
-        bodies.add(Body(kind, x, y, vx, vy, Random.nextFloat() * 360f, Random.nextFloat() * 240f - 120f))
+        bodies.add(Body(kind, x, y, vx, vy, Random.nextFloat() * 360f, Random.nextFloat() * 240f - 120f)
+            .also { it.free = free })
     }
 
     private fun slice(x1: Float, y1: Float, x2: Float, y2: Float) {
@@ -276,6 +392,7 @@ class GameView(context: Context) : View(context) {
         val dy = y2 - y1
         val len2 = dx * dx + dy * dy
         if (len2 < (6f * unit) * (6f * unit)) return   // dito quasi fermo: non taglia
+        hitMega(x1, y1, x2, y2)
         val hit = bodies.filter { b ->
             if (b.side != 0) return@filter false
             val t = (((b.x - x1) * dx + (b.y - y1) * dy) / len2).coerceIn(0f, 1f)
@@ -285,7 +402,7 @@ class GameView(context: Context) : View(context) {
         val dir = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()
         for (b in hit) {
             if (screen != Screen.PLAY) return
-            bodies.remove(b)
+            if (!bodies.remove(b)) continue   // già tolto dall'avvio del Crazy
             if (b.kind == Kind.BOMB) explode(b) else cutFruit(b, dir)
         }
     }
@@ -317,6 +434,8 @@ class GameView(context: Context) : View(context) {
             nextWave = 0f
             show("GHIACCIO!")
         }
+        if (b.kind == Kind.TIME) { timeLeft += 5f; show("+5 SECONDI") }
+        if (b.kind == Kind.CRAZY && !bonus) startCrazy()
         combo++
         comboX = b.x
         comboY = b.y
@@ -379,6 +498,7 @@ class GameView(context: Context) : View(context) {
                 } else if (e.x > width - 80 * unit && e.y < 160 * unit && e.y > 100 * unit) {
                     pause()
                 } else {
+                    mega?.inside = false
                     trail.add(Point(e.x, e.y, SystemClock.uptimeMillis()))
                 }
             }
@@ -413,6 +533,7 @@ class GameView(context: Context) : View(context) {
 
         drawBoard(c)
         bodies.forEach { drawBody(c, it) }
+        mega?.let { drawMega(c, it) }
         if (slowLeft > 0f && (screen == Screen.PLAY || screen == Screen.PAUSED)) drawIce(c)
         drops.forEach {
             paint.color = it.color
@@ -448,6 +569,35 @@ class GameView(context: Context) : View(context) {
             c.restore()
         }
         paint.alpha = 255
+    }
+
+    private fun drawMega(c: Canvas, m: Mega) {
+        val bmp = sprites[Kind.MEGA] ?: return
+        val scale = 1f + m.bump * 0.12f
+        c.save()
+        c.translate(m.x, m.y)
+        c.rotate(sin(m.age * 3f) * 8f)
+        c.scale(scale, scale)
+        c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
+        c.restore()
+    }
+
+    private fun drawCrazy(c: Canvas, now: Long) {
+        val w = 220f * unit
+        val left = (width - w) / 2f
+        val y = 120f * unit
+        if (crazyLeft > 0f) {
+            label(c, "CRAZY ${kotlin.math.ceil(crazyLeft).toInt()}s", width / 2f, y + 10f * unit, 32f,
+                if (now / 200 % 2 == 0L) 0xFFFF5FAE.toInt() else YELLOW)
+        }
+        val m = mega ?: return
+        paint.color = 0xCC2A1208.toInt()
+        c.drawRoundRect(left, y, left + w, y + 20f * unit, 10f * unit, 10f * unit, paint)
+        paint.color = 0xFFFF5FAE.toInt()
+        c.drawRoundRect(left + 3f * unit, y + 3f * unit,
+            left + 3f * unit + (w - 6f * unit) * m.cuts / MEGA_CUTS, y + 17f * unit, 7f * unit, 7f * unit, paint)
+        paint.alpha = 255
+        label(c, "${m.cuts} / $MEGA_CUTS tagli", width / 2f, y + 46f * unit, 20f, Color.WHITE)
     }
 
     private fun drawIce(c: Canvas) {
@@ -729,6 +879,7 @@ class GameView(context: Context) : View(context) {
             label(c, "${kotlin.math.ceil(timeLeft).toInt()}s", right, top, 40f, Color.WHITE, Paint.Align.RIGHT)
         }
         label(c, "II", right, 142f * unit, 30f, CREAM, Paint.Align.RIGHT)
+        drawCrazy(c, SystemClock.uptimeMillis())
         if (bannerLeft > 0f) label(c, banner, width / 2f, height * 0.42f, 44f, YELLOW)
         if (combo >= 3) label(c, "x$combo", comboX, comboY - radius, 32f, Color.WHITE)
     }
@@ -760,6 +911,10 @@ class GameView(context: Context) : View(context) {
     private companion object {
         const val TRAIL_MS = 140L
         const val ICE_SECONDS = 8f
+        const val CRAZY_SECONDS = 10f
+        const val MEGA_SECONDS = 6f
+        const val MEGA_CUTS = 15
+        const val MEGA_BONUS = 30
         const val COMBO_GAP = 220L
         val YELLOW = 0xFFFFD23F.toInt()
         val CREAM = 0xFFF7E3BD.toInt()
