@@ -391,7 +391,7 @@ class GameView(context: Context) : View(context) {
         val count = if (frozen) 2 + Random.nextInt(3) else 1 + Random.nextInt(2 + (level * 3).toInt())
         // al massimo un bonus per ondata, quando è arrivato il suo momento
         val special = SCHEDULE.keys.firstOrNull { kind ->
-            elapsed >= (due[kind] ?: 0f) && (mode != Mode.CLASSIC || kind == Kind.GOLD || kind == Kind.CRAZY) &&
+            elapsed >= (due[kind] ?: 0f) && (mode != Mode.CLASSIC || kind == Kind.GOLD) &&
                 !(kind == Kind.ICE && frozen)
         }
         if (special != null) {
