@@ -165,3 +165,81 @@ fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut:
     c.drawBitmap(inside, null, RectF(-w, -r * 0.34f, w, r * 0.34f), paint)
     c.restore()
 }
+
+/** Cornice di ghiaccio per il bordo dello schermo: brina, stalattiti e cristalli, centro libero. */
+fun frost(width: Int, height: Int, unit: Float): Bitmap {
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val w = width.toFloat()
+    val h = height.toFloat()
+    val random = Random(23)
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    // alone azzurro che sfuma verso l'interno, sui quattro lati
+    val depth = 74f * unit
+    fun glow(x0: Float, y0: Float, x1: Float, y1: Float, box: RectF) {
+        fill.color = Color.BLACK
+        fill.shader = LinearGradient(x0, y0, x1, y1,
+            intArrayOf(0xDDE6F9FF.toInt(), 0x6690D8FF, 0x0090D8FF),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(box, fill)
+        fill.shader = null
+    }
+    glow(0f, 0f, 0f, depth, RectF(0f, 0f, w, depth))
+    glow(0f, h, 0f, h - depth, RectF(0f, h - depth, w, h))
+    glow(0f, 0f, depth, 0f, RectF(0f, 0f, depth, h))
+    glow(w, 0f, w - depth, 0f, RectF(w - depth, 0f, w, h))
+
+    // punte di ghiaccio lungo i bordi, più lunghe verso gli angoli
+    fun edge(length: Float, angle: Float, x: Float, y: Float) {
+        c.save()
+        c.translate(x, y)
+        c.rotate(angle)
+        var p = 0f
+        while (p < length) {
+            val base = (9f + random.nextFloat() * 18f) * unit
+            val corner = kotlin.math.abs(p / length - 0.5f) * 2f
+            val long = (8f + random.nextFloat() * 26f + corner * corner * 26f) * unit
+            val spike = Path()
+            spike.moveTo(p, 0f)
+            spike.lineTo(p + base * (0.3f + random.nextFloat() * 0.4f), long)
+            spike.lineTo(p + base, 0f)
+            spike.close()
+            fill.color = Color.argb(150 + random.nextInt(80), 214, 242, 255)
+            c.drawPath(spike, fill)
+            line.color = 0xAAFFFFFF.toInt()
+            line.strokeWidth = 1.2f * unit
+            c.drawPath(spike, line)
+            p += base * 0.85f
+        }
+        c.restore()
+    }
+    edge(w, 0f, 0f, 0f)
+    edge(w, 180f, w, h)
+    edge(h, 90f, w, 0f)
+    edge(h, -90f, 0f, h)
+
+    // cristalli di brina
+    line.strokeWidth = 1.4f * unit
+    repeat(90) {
+        val along = random.nextFloat()
+        val inset = (6f + random.nextFloat() * random.nextFloat() * 60f) * unit
+        val (x, y) = when (it % 4) {
+            0 -> along * w to inset
+            1 -> along * w to h - inset
+            2 -> inset to along * h
+            else -> w - inset to along * h
+        }
+        val size = (3f + random.nextFloat() * 8f) * unit
+        line.color = Color.argb(120 + random.nextInt(130), 255, 255, 255)
+        for (k in 0 until 3) {
+            val a = k * 1.0472f
+            c.drawLine(x - cos(a) * size, y - sin(a) * size, x + cos(a) * size, y + sin(a) * size, line)
+        }
+    }
+    return bmp
+}

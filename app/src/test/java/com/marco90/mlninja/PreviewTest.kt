@@ -100,4 +100,20 @@ class PreviewTest {
         File("build").mkdirs()
         File("build/negozio.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    @Test
+    fun disegnaGhiaccio() {
+        val w = 390
+        val h = 844
+        val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(image)
+        c.drawBitmap(wood(w, h, 1f), 0f, 0f, null)
+        listOf(Kind.MELON, Kind.ORANGE, Kind.ICE, Kind.APPLE, Kind.LEMON).forEachIndexed { i, kind ->
+            val s = sprite(kind, 46f)
+            c.drawBitmap(s, 30f + (i % 3) * 100f, 230f + i * 80f, null)
+        }
+        c.drawBitmap(frost(w, h, 1f), 0f, 0f, null)
+        File("build").mkdirs()
+        File("build/ghiaccio.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

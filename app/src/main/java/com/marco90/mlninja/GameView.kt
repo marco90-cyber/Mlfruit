@@ -80,6 +80,7 @@ class GameView(context: Context) : View(context) {
     // il filtro evita i bordi seghettati quando il frutto ruota
     private val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var board: Bitmap? = null
+    private var ice: Bitmap? = null
     private val thumbs = HashMap<Backdrop, Bitmap>()
     private var blade = saved(Blade.values(), "blade")
     private var scenery = saved(Backdrop.values(), "backdrop")
@@ -110,6 +111,8 @@ class GameView(context: Context) : View(context) {
         sprites.values.forEach { it.recycle() }
         sprites.clear()
         loadBoard(w, h)
+        ice?.recycle()
+        ice = frost(w, h, unit)
         thumbs.values.forEach { it.recycle() }
         thumbs.clear()
         Backdrop.values().forEach { thumbs[it] = backdrop(it, (96 * unit).toInt(), (104 * unit).toInt(), unit * 0.3f) }
@@ -236,16 +239,17 @@ class GameView(context: Context) : View(context) {
             timeLeft -= dt
             if (timeLeft <= 0f) { timeLeft = 0f; gameOver(); return }
         }
-        nextWave -= d
+        nextWave -= dt
         if (nextWave <= 0f) spawnWave()
     }
 
     private fun spawnWave() {
         val level = min(elapsed / 60f, 1f)
-        val count = 1 + Random.nextInt(2 + (level * 3).toInt())
+        val frozen = slowLeft > 0f
+        val count = if (frozen) 2 + Random.nextInt(3) else 1 + Random.nextInt(2 + (level * 3).toInt())
         repeat(count) { spawn(pickFruit()) }
-        if (mode != Mode.ZEN && elapsed > 5f && Random.nextFloat() < 0.18f + level * 0.2f) spawn(Kind.BOMB)
-        nextWave = 1.9f - level * 0.6f + Random.nextFloat() * 0.4f
+        if (!frozen && mode != Mode.ZEN && elapsed > 5f && Random.nextFloat() < 0.18f + level * 0.2f) spawn(Kind.BOMB)
+        nextWave = if (frozen) 0.8f else 1.9f - level * 0.6f + Random.nextFloat() * 0.4f
     }
 
     private fun pickFruit(): Kind {
@@ -308,7 +312,11 @@ class GameView(context: Context) : View(context) {
         count(Stat.POINTS, points)
         count(Stat.FRUIT)
         if (b.kind == Kind.GOLD) show("ORO +5")
-        if (b.kind == Kind.ICE) { slowLeft = 4f; show("GHIACCIO!") }
+        if (b.kind == Kind.ICE) {
+            slowLeft = ICE_SECONDS
+            nextWave = 0f
+            show("GHIACCIO!")
+        }
         combo++
         comboX = b.x
         comboY = b.y
@@ -405,6 +413,7 @@ class GameView(context: Context) : View(context) {
 
         drawBoard(c)
         bodies.forEach { drawBody(c, it) }
+        if (slowLeft > 0f && (screen == Screen.PLAY || screen == Screen.PAUSED)) drawIce(c)
         drops.forEach {
             paint.color = it.color
             paint.alpha = (it.life / 0.7f * 255).toInt().coerceIn(0, 255)
@@ -439,6 +448,16 @@ class GameView(context: Context) : View(context) {
             c.restore()
         }
         paint.alpha = 255
+    }
+
+    private fun drawIce(c: Canvas) {
+        // entra in un attimo, svanisce nell'ultimo secondo
+        val strength = min((ICE_SECONDS - slowLeft) * 4f, min(slowLeft, 1f)).coerceIn(0f, 1f)
+        c.drawColor(Color.argb((strength * 28).toInt(), 140, 210, 255))
+        smooth.alpha = (strength * 255).toInt()
+        ice?.let { c.drawBitmap(it, 0f, 0f, smooth) }
+        smooth.alpha = 255
+        label(c, "❄ ${kotlin.math.ceil(slowLeft).toInt()}s", width / 2f, 76f * unit, 30f, 0xFFD6F2FF.toInt())
     }
 
     private fun drawBody(c: Canvas, b: Body) {
@@ -740,6 +759,7 @@ class GameView(context: Context) : View(context) {
 
     private companion object {
         const val TRAIL_MS = 140L
+        const val ICE_SECONDS = 8f
         const val COMBO_GAP = 220L
         val YELLOW = 0xFFFFD23F.toInt()
         val CREAM = 0xFFF7E3BD.toInt()
