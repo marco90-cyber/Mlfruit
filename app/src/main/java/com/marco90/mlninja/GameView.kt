@@ -5,9 +5,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.os.VibrationEffect
@@ -28,7 +30,7 @@ enum class Mode(val title: String, val hint: String, val seconds: Int, val color
     ZEN("Zen", "90 secondi senza bombe", 90, 0xFF2F7D32.toInt())
 }
 
-private enum class Screen { MENU, SHOP, PLAY, PAUSED, OVER }
+private enum class Screen { MENU, SHOP, SETTINGS, PLAY, PAUSED, OVER }
 
 private class Body(
     val kind: Kind, var x: Float, var y: Float, var vx: Float, var vy: Float,
@@ -83,6 +85,9 @@ class GameView(context: Context) : View(context) {
     private var scenery = saved(Backdrop.values(), "backdrop")
     private val pending = IntArray(Stat.values().size)   // contatori non ancora salvati
     private var unlockedNow = ""
+    private var vibration = prefs.getBoolean("vibration", true)
+    private var confirmReset = false
+    private val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
     private val bodies = ArrayList<Body>()
     private val drops = ArrayList<Drop>()
     private val stains = ArrayList<Stain>()
@@ -346,7 +351,7 @@ class GameView(context: Context) : View(context) {
     }
 
     private fun buzz(ms: Long) {
-        if (vibrator.hasVibrator()) vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        if (vibration && vibrator.hasVibrator()) vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     // ---------- tocco ----------
@@ -407,8 +412,9 @@ class GameView(context: Context) : View(context) {
         }
         drawTrail(c, now)
         when (screen) {
-            Screen.MENU -> drawMenu(c)
+            Screen.MENU -> drawMenu(c, now)
             Screen.SHOP -> drawShop(c, now)
+            Screen.SETTINGS -> drawSettings(c)
             Screen.PLAY -> drawHud(c)
             Screen.PAUSED -> drawPause(c)
             Screen.OVER -> drawOver(c)
@@ -469,35 +475,160 @@ class GameView(context: Context) : View(context) {
         c.drawText(s, x, y, text)
     }
 
-    private fun button(c: Canvas, top: Float, height: Float, color: Int, title: String,
-                       hint: String? = null, action: () -> Unit) {
+    /** Pulsante in rilievo: bordo scuro, spessore sotto, sfumatura e riflesso in alto. */
+    private fun panel(c: Canvas, box: RectF, color: Int, round: Float) {
+        val r = round * unit
+        paint.color = 0x66000000
+        c.drawRoundRect(RectF(box).apply { offset(0f, 6f * unit) }, r, r, paint)
+        paint.color = 0xFF2A1208.toInt()
+        c.drawRoundRect(box, r, r, paint)
+        val inner = RectF(box).apply { inset(4f * unit, 4f * unit) }
+        paint.color = blend(color, Color.BLACK, 0.45f)
+        c.drawRoundRect(inner, r * 0.8f, r * 0.8f, paint)
+        inner.bottom -= 5f * unit
+        paint.color = Color.BLACK // lo shader eredita l'opacità del pennello
+        paint.shader = LinearGradient(0f, inner.top, 0f, inner.bottom,
+            blend(color, Color.WHITE, 0.22f), color, Shader.TileMode.CLAMP)
+        c.drawRoundRect(inner, r * 0.8f, r * 0.8f, paint)
+        paint.shader = null
+        paint.color = 0x2EFFFFFF
+        c.drawRoundRect(inner.left + 8f * unit, inner.top + 4f * unit, inner.right - 8f * unit,
+            inner.top + inner.height() * 0.34f, r * 0.5f, r * 0.5f, paint)
+        paint.alpha = 255
+    }
+
+    private fun button(c: Canvas, top: Float, height: Float, color: Int, title: String, action: () -> Unit) {
         val w = 320f * unit
         val box = RectF((width - w) / 2f, top, (width + w) / 2f, top + height * unit)
-        paint.color = 0xFF2A1208.toInt()
-        c.drawRoundRect(box, 22f * unit, 22f * unit, paint)
-        paint.color = color
-        val inner = RectF(box).apply { inset(4f * unit, 4f * unit) }
-        c.drawRoundRect(inner, 18f * unit, 18f * unit, paint)
-        if (hint == null) {
-            label(c, title, box.centerX(), box.centerY() + 9f * unit, 26f, Color.WHITE, outline = false)
-        } else {
-            label(c, title, box.centerX(), box.top + 40f * unit, 28f, Color.WHITE, outline = false)
-            label(c, hint, box.centerX(), box.top + 64f * unit, 14f, Color.WHITE, outline = false)
-        }
+        panel(c, box, color, 22f)
+        label(c, title, box.centerX(), box.centerY() + 7f * unit, 25f, Color.WHITE)
         buttons.add(box to action)
     }
 
-    private fun drawMenu(c: Canvas) {
-        val cx = width / 2f
-        var y = height / 2f - 250f * unit
-        label(c, "MLNinja", cx, y + 40f * unit, 72f, YELLOW)
-        y += 90f * unit
-        for (m in Mode.values()) {
-            button(c, y, 80f, m.color, m.title, "${m.hint} · record ${record(m)}") { start(m) }
-            y += 96f * unit
+    private fun fruitIcon(c: Canvas, kind: Kind, x: Float, y: Float, scale: Float, angle: Float) {
+        val bmp = sprites[kind] ?: return
+        c.save()
+        c.translate(x, y)
+        c.rotate(angle)
+        c.scale(scale, scale)
+        c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
+        c.restore()
+    }
+
+    private fun modeCard(c: Canvas, top: Float, m: Mode, icon: Kind) {
+        val w = 330f * unit
+        val box = RectF((width - w) / 2f, top, (width + w) / 2f, top + 86f * unit)
+        panel(c, box, m.color, 24f)
+        paint.color = 0x55000000
+        c.drawCircle(box.left + 48f * unit, box.centerY() - 2f * unit, 32f * unit, paint)
+        paint.alpha = 255
+        fruitIcon(c, icon, box.left + 48f * unit, box.centerY(), if (icon == Kind.MELON) 0.48f else 0.58f, -10f)
+        val x = box.left + 92f * unit
+        label(c, m.title, x, box.top + 38f * unit, 28f, Color.WHITE, Paint.Align.LEFT)
+        label(c, m.hint, x, box.top + 62f * unit, 12f, Color.WHITE, Paint.Align.LEFT, outline = false)
+        // record in una targhetta a destra
+        val tag = RectF(box.right - 66f * unit, box.top + 14f * unit, box.right - 14f * unit, box.top + 44f * unit)
+        paint.color = 0x77000000
+        c.drawRoundRect(tag, 10f * unit, 10f * unit, paint)
+        paint.alpha = 255
+        label(c, "★ ${record(m)}", tag.centerX(), tag.centerY() + 5f * unit, 14f, YELLOW, outline = false)
+        buttons.add(box to { start(m) })
+    }
+
+    private fun gear(c: Canvas, x: Float, y: Float) {
+        val box = RectF(x - 27f * unit, y - 27f * unit, x + 27f * unit, y + 27f * unit)
+        panel(c, box, 0xFF6B3A1F.toInt(), 18f)
+        c.save()
+        c.translate(x, y - 2f * unit)
+        paint.color = CREAM
+        for (i in 0 until 8) {
+            c.drawRoundRect(-3.5f * unit, -16f * unit, 3.5f * unit, -8f * unit, 2f * unit, 2f * unit, paint)
+            c.rotate(45f)
         }
-        button(c, y, 60f, 0xFF6B3A1F.toInt(), "Lame e sfondi") { screen = Screen.SHOP }
-        label(c, "Scorri il dito sulla frutta per tagliarla", cx, y + 92f * unit, 15f, CREAM)
+        c.drawCircle(0f, 0f, 11f * unit, paint)
+        paint.color = 0xFF6B3A1F.toInt()
+        c.drawCircle(0f, 0f, 4.5f * unit, paint)
+        c.restore()
+        buttons.add(box to { confirmReset = false; screen = Screen.SETTINGS })
+    }
+
+    private fun logo(c: Canvas, cx: Float, y: Float, now: Long) {
+        val bob = sin(now / 500f) * 4f * unit
+        fruitIcon(c, Kind.MELON, cx - 130f * unit, y - 66f * unit + bob, 0.95f, -20f)
+        fruitIcon(c, Kind.ORANGE, cx + 100f * unit, y - 76f * unit - bob, 0.9f, 18f)
+        fruitIcon(c, Kind.APPLE, cx - 4f * unit, y - 90f * unit + bob * 0.6f, 0.8f, -6f)
+
+        text.textSize = 76f * unit
+        text.textAlign = Paint.Align.CENTER
+        text.strokeJoin = Paint.Join.ROUND
+        // ombra, doppio contorno e riempimento sfumato
+        text.style = Paint.Style.FILL_AND_STROKE
+        text.color = 0x88000000.toInt()
+        text.strokeWidth = 16f * unit
+        c.drawText("MLNinja", cx, y + 8f * unit, text)
+        text.color = 0xFF2A1208.toInt()
+        c.drawText("MLNinja", cx, y, text)
+        text.color = CREAM
+        text.strokeWidth = 6f * unit
+        c.drawText("MLNinja", cx, y, text)
+        text.style = Paint.Style.FILL
+        text.color = Color.BLACK
+        text.shader = LinearGradient(0f, y - 58f * unit, 0f, y,
+            0xFFFFF176.toInt(), 0xFFFF7A18.toInt(), Shader.TileMode.CLAMP)
+        c.drawText("MLNinja", cx, y, text)
+        text.shader = null
+
+        // il fendente sotto il nome
+        val slash = Path()
+        slash.moveTo(cx - 160f * unit, y + 34f * unit)
+        slash.quadTo(cx, y + 6f * unit, cx + 165f * unit, y + 14f * unit)
+        slash.quadTo(cx, y + 22f * unit, cx - 160f * unit, y + 34f * unit)
+        paint.color = 0xFF9FE8FF.toInt()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 4f * unit
+        c.drawPath(slash, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        c.drawPath(slash, paint)
+    }
+
+    private fun drawMenu(c: Canvas, now: Long) {
+        val cx = width / 2f
+        val top = height / 2f - 330f * unit
+        gear(c, width - 46f * unit, maxOf(top, 36f * unit) + 26f * unit)
+        logo(c, cx, top + 180f * unit, now)
+        var y = top + 236f * unit
+        val icons = listOf(Kind.APPLE, Kind.ORANGE, Kind.MELON)
+        Mode.values().forEachIndexed { i, m ->
+            modeCard(c, y, m, icons[i])
+            y += 100f * unit
+        }
+        button(c, y + 6f * unit, 60f, 0xFF6B3A1F.toInt(), "Lame e sfondi") { screen = Screen.SHOP }
+        label(c, "Scorri il dito sulla frutta per tagliarla", cx, y + 100f * unit, 14f, CREAM)
+    }
+
+    private fun drawSettings(c: Canvas) {
+        shade(c)
+        val cx = width / 2f
+        val top = height / 2f - 200f * unit
+        label(c, "Impostazioni", cx, top, 44f, YELLOW)
+        button(c, top + 50f * unit, 64f, if (vibration) 0xFF2F7D32.toInt() else 0xFF5C5048.toInt(),
+            "Vibrazione: ${if (vibration) "sì" else "no"}") {
+            vibration = !vibration
+            prefs.edit().putBoolean("vibration", vibration).apply()
+            buzz(40)
+        }
+        button(c, top + 134f * unit, 64f, 0xFFB8352C.toInt(),
+            if (confirmReset) "Tocca per confermare" else "Azzera i record") {
+            if (confirmReset) {
+                val edit = prefs.edit()
+                Mode.values().forEach { edit.remove("record_${it.name}") }
+                edit.apply()
+            }
+            confirmReset = !confirmReset
+        }
+        button(c, top + 240f * unit, 64f, 0xFF6B3A1F.toInt(), "Indietro") { toMenu() }
+        label(c, "MLNinja $version", cx, top + 350f * unit, 15f, CREAM)
     }
 
     private fun tile(c: Canvas, box: RectF, selected: Boolean) {
