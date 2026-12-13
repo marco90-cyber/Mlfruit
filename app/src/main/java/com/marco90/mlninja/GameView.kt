@@ -443,7 +443,7 @@ class GameView(context: Context) : View(context) {
         val rad = Math.toRadians(dir.toDouble())
         val nx = -sin(rad).toFloat()
         val ny = cos(rad).toFloat()
-        val push = 130f * unit
+        val push = (if (b.kind == Kind.MEGA) 320f else 130f) * unit
         for (s in intArrayOf(1, -1)) {
             bodies.add(Body(b.kind, b.x, b.y, b.vx + nx * push * s, b.vy * 0.4f + ny * push * s,
                 b.angle, s * 90f).also { it.side = s; it.cut = dir - b.angle })
@@ -666,7 +666,10 @@ class GameView(context: Context) : View(context) {
         c.translate(b.x, b.y)
         c.rotate(b.angle)
         if (b.side == 0) c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
-        else drawHalf(c, b.kind, bmp, inside, radius * b.kind.size, b.cut, b.side, smooth)
+        else {
+            if (b.kind == Kind.MEGA) c.scale(1f + MEGA_ZOOM, 1f + MEGA_ZOOM)
+            drawHalf(c, b.kind, bmp, inside, radius * b.kind.size, b.cut, b.side, smooth)
+        }
         c.restore()
     }
 

@@ -543,8 +543,13 @@ fun face(kind: Kind, r: Float): Bitmap {
             ring(5, 0.14f, 0.028f, 0.045f, 0xFF241019.toInt())
         }
         Kind.MEGA -> {
-            ring(28, 0.52f, 0.022f, 0.24f, alpha(Color.WHITE, 140))
-            c.drawCircle(0f, 0f, r * 0.22f, fillPaint(0xFFFFF3B0.toInt()))
+            ring(36, 0.9f, 0.05f, 0.05f, 0xFF7A3E06.toInt())      // buccia a scaglie
+            c.drawCircle(0f, 0f, r * 0.82f, linePaint(0xFFFFF0A0.toInt(), r * 0.05f))
+            ring(28, 0.52f, 0.024f, 0.26f, alpha(0xFFFFFDE0.toInt(), 170))
+            ring(8, 0.52f, 0.05f, 0.09f, alpha(0xFFE59A00.toInt(), 110))
+            c.drawCircle(0f, 0f, r * 0.24f, fillPaint(0xFFFFF3B0.toInt()))
+            c.drawCircle(0f, 0f, r * 0.24f, linePaint(0xFFD9A520.toInt(), r * 0.035f))
+            ring(8, 0.13f, 0.022f, 0.035f, 0xFFD9A520.toInt())
         }
         Kind.BANANA -> {
             c.drawCircle(0f, 0f, r * 0.34f, fillPaint(0xFFFBE9A6.toInt()))
