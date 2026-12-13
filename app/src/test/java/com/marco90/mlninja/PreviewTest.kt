@@ -2,12 +2,16 @@ package com.marco90.mlninja
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 /** Disegna tutta la frutta (intera e interno) in un'immagine, per controllarla senza telefono. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,5 +33,35 @@ class PreviewTest {
         }
         File("build").mkdirs()
         File("build/frutta.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun disegnaScena() {
+        val w = 780
+        val h = 1100
+        val r = 92f
+        val scene = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(scene)
+        c.drawBitmap(wood(w, h, 2f), 0f, 0f, null)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        listOf(Kind.MELON, Kind.LEMON, Kind.PLUM).forEachIndexed { i, kind ->
+            val juice = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = kind.juice; alpha = 150 }
+            c.save()
+            c.translate(190f + i * 200f, 170f + (i % 2) * 130f)
+            c.drawPath(splash(r, Random(i)), juice)
+            c.restore()
+        }
+        // limone tagliato con tre inclinazioni diverse, con le due metà separate
+        floatArrayOf(0f, 45f, 90f).forEachIndexed { i, cut ->
+            for (side in intArrayOf(1, -1)) {
+                val n = Math.toRadians(cut + 90.0)
+                c.save()
+                c.translate(150f + i * 240f + (cos(n) * 95 * side).toFloat(), 750f + (sin(n) * 95 * side).toFloat())
+                drawHalf(c, Kind.LEMON, sprite(Kind.LEMON, r), face(Kind.LEMON, r), r, cut, side, paint)
+                c.restore()
+            }
+        }
+        File("build").mkdirs()
+        File("build/scena.png").outputStream().use { scene.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

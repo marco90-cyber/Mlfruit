@@ -42,7 +42,7 @@ private class Drop(var x: Float, var y: Float, var vx: Float, var vy: Float, val
     var life = 0.7f
 }
 
-private class Stain(val x: Float, val y: Float, val color: Int, val r: Float) {
+private class Stain(val x: Float, val y: Float, val color: Int, val shape: Path) {
     var life = 3f
 }
 
@@ -77,7 +77,7 @@ class GameView(context: Context) : View(context) {
     private val faces = HashMap<Kind, Bitmap>()
     // il filtro evita i bordi seghettati quando il frutto ruota
     private val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val faceBox = RectF()
+    private var board: Bitmap? = null
     private val bodies = ArrayList<Body>()
     private val drops = ArrayList<Drop>()
     private val stains = ArrayList<Stain>()
@@ -99,6 +99,8 @@ class GameView(context: Context) : View(context) {
         gravity = h * 0.85f
         sprites.values.forEach { it.recycle() }
         sprites.clear()
+        board?.recycle()
+        board = wood(w, h, unit)
         faces.values.forEach { it.recycle() }
         faces.clear()
         Kind.values().forEach {
@@ -255,7 +257,7 @@ class GameView(context: Context) : View(context) {
             val v = (80f + Random.nextFloat() * 280f) * unit
             drops.add(Drop(b.x, b.y, cos(a) * v, sin(a) * v, b.kind.juice, (2f + Random.nextFloat() * 5f) * unit))
         }
-        stains.add(Stain(b.x, b.y, b.kind.juice, radius * b.kind.size * 0.9f))
+        stains.add(Stain(b.x, b.y, b.kind.juice, splash(radius * b.kind.size)))
         if (stains.size > 12) stains.removeAt(0)
 
         score += if (b.kind == Kind.GOLD) 5 else 1
@@ -372,49 +374,31 @@ class GameView(context: Context) : View(context) {
     }
 
     private fun drawBoard(c: Canvas) {
-        val plank = 130f * unit
-        var i = 0
-        var y = 0f
-        while (y < height) {
-            paint.color = if (i % 2 == 0) 0xFF4A2714.toInt() else 0xFF44230F.toInt()
-            c.drawRect(0f, y, width.toFloat(), y + plank, paint)
-            paint.color = 0xFF2F170A.toInt()
-            c.drawRect(0f, y, width.toFloat(), y + 3f * unit, paint)
-            y += plank
-            i++
-        }
+        board?.let { c.drawBitmap(it, 0f, 0f, null) }
         stains.forEach {
+            c.save()
+            c.translate(it.x, it.y)
             paint.color = it.color
-            paint.alpha = (min(it.life, 1f) * 80).toInt()
-            c.drawCircle(it.x, it.y, it.r, paint)
-            for (k in 0 until 7) {
-                val a = k * 0.9f + it.x
-                c.drawCircle(it.x + cos(a) * it.r * 1.25f, it.y + sin(a) * it.r * 1.25f, it.r * 0.22f, paint)
-            }
+            paint.alpha = (min(it.life, 1f) * 150).toInt()
+            c.drawPath(it.shape, paint)
+            // cuore più chiaro
+            c.scale(0.5f, 0.5f)
+            paint.color = blend(it.color, Color.WHITE, 0.35f)
+            paint.alpha = (min(it.life, 1f) * 110).toInt()
+            c.drawPath(it.shape, paint)
+            c.restore()
         }
         paint.alpha = 255
     }
 
     private fun drawBody(c: Canvas, b: Body) {
         val bmp = sprites[b.kind] ?: return
-        val r = radius * b.kind.size
+        val inside = faces[b.kind] ?: return
         c.save()
         c.translate(b.x, b.y)
         c.rotate(b.angle)
-        if (b.side != 0) {
-            c.rotate(b.cut)
-            if (b.side > 0) c.clipRect(-r * 1.5f, 0f, r * 1.5f, r * 1.5f)
-            else c.clipRect(-r * 1.5f, -r * 1.5f, r * 1.5f, 0f)
-            c.rotate(-b.cut)
-        }
-        c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
-        if (b.side != 0) {
-            // faccia tagliata, schiacciata per dare prospettiva
-            c.rotate(b.cut)
-            val w = r * if (b.kind == Kind.LEMON) 1.1f else 0.98f
-            faceBox.set(-w, -r * 0.4f, w, r * 0.4f)
-            faces[b.kind]?.let { c.drawBitmap(it, null, faceBox, smooth) }
-        }
+        if (b.side == 0) c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
+        else drawHalf(c, b.kind, bmp, inside, radius * b.kind.size, b.cut, b.side, smooth)
         c.restore()
     }
 
