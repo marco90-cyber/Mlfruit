@@ -441,7 +441,7 @@ class GameView(context: Context) : View(context) {
                 val t = (((b.x - x1) * dx + (b.y - y1) * dy) / len2).coerceIn(0f, 1f)
                 val rad = Math.toRadians(dir.toDouble())
                 val off = (x1 + dx * t - b.x) * -sin(rad).toFloat() + (y1 + dy * t - b.y) * cos(rad).toFloat()
-                val lim = radius * b.kind.size * 0.6f
+                val lim = 0f   // taglio sempre a metà: gli sfioramenti davano risultati sbagliati
                 cutFruit(b, dir, off.coerceIn(-lim, lim))
             }
         }
