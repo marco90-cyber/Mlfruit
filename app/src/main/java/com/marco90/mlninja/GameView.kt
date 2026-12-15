@@ -38,6 +38,7 @@ private class Body(
 ) {
     var side = 0          // 0 = intero, +1 / -1 = metà tagliata
     var cut = 0f          // angolo del taglio rispetto al frutto
+    var off = 0f          // distanza del taglio dal centro (colpi di striscio)
     var free = false      // uscito durante un bonus: se cade non costa vite
 }
 
@@ -435,18 +436,25 @@ class GameView(context: Context) : View(context) {
         for (b in hit) {
             if (screen != Screen.PLAY) return
             if (!bodies.remove(b)) continue   // già tolto dall'avvio del Crazy
-            if (b.kind == Kind.BOMB) explode(b) else cutFruit(b, dir)
+            if (b.kind == Kind.BOMB) explode(b) else {
+                // il taglio passa dove il dito ha davvero attraversato il frutto
+                val t = (((b.x - x1) * dx + (b.y - y1) * dy) / len2).coerceIn(0f, 1f)
+                val rad = Math.toRadians(dir.toDouble())
+                val off = (x1 + dx * t - b.x) * -sin(rad).toFloat() + (y1 + dy * t - b.y) * cos(rad).toFloat()
+                val lim = radius * b.kind.size * 0.6f
+                cutFruit(b, dir, off.coerceIn(-lim, lim))
+            }
         }
     }
 
-    private fun cutFruit(b: Body, dir: Float) {
+    private fun cutFruit(b: Body, dir: Float, off: Float = 0f) {
         val rad = Math.toRadians(dir.toDouble())
         val nx = -sin(rad).toFloat()
         val ny = cos(rad).toFloat()
         val push = (if (b.kind == Kind.MEGA) 320f else 130f) * unit
         for (s in intArrayOf(1, -1)) {
             bodies.add(Body(b.kind, b.x, b.y, b.vx + nx * push * s, b.vy * 0.4f + ny * push * s,
-                b.angle, s * 90f).also { it.side = s; it.cut = dir - b.angle })
+                b.angle, s * 90f).also { it.side = s; it.cut = dir - b.angle; it.off = off })
         }
         repeat(14) {
             val a = Random.nextFloat() * 6.283f
@@ -668,7 +676,7 @@ class GameView(context: Context) : View(context) {
         if (b.side == 0) c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, smooth)
         else {
             if (b.kind == Kind.MEGA) c.scale(1f + MEGA_ZOOM, 1f + MEGA_ZOOM)
-            drawHalf(c, b.kind, bmp, inside, radius * b.kind.size, b.cut, b.side, smooth)
+            drawHalf(c, b.kind, bmp, inside, radius * b.kind.size, b.cut, b.side, smooth, b.off)
         }
         c.restore()
     }
@@ -965,7 +973,7 @@ class GameView(context: Context) : View(context) {
         const val ICE_SECONDS = 8f
         const val CRAZY_SECONDS = 10f
         const val MEGA_SECONDS = 5f
-        const val MEGA_CUTS = 60
+        const val MEGA_CUTS = 50
         const val MEGA_ZOOM = 0.35f
         const val MEGA_GAP = 75L      // al massimo circa 13 tagli al secondo
         val NORMAL = listOf(Kind.ORANGE, Kind.APPLE, Kind.MELON, Kind.LEMON, Kind.KIWI, Kind.PLUM,

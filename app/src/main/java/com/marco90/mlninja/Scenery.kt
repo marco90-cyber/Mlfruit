@@ -175,11 +175,11 @@ private fun span(points: FloatArray, at: Float, vertical: Boolean): Pair<Float, 
 }
 
 /** Disegna una metà tagliata, centrata in 0,0: buccia ritagliata e faccia interna sul taglio. */
-fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut: Float, side: Int, paint: Paint) {
+fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut: Float, side: Int, paint: Paint, off: Float = 0f) {
     c.save()
     c.rotate(cut)
-    if (side > 0) c.clipRect(-r * 1.6f, 0f, r * 1.6f, r * 1.6f)
-    else c.clipRect(-r * 1.6f, -r * 1.6f, r * 1.6f, 0f)
+    if (side > 0) c.clipRect(-r * 1.6f, off, r * 1.6f, r * 1.6f)
+    else c.clipRect(-r * 1.6f, -r * 1.6f, r * 1.6f, off)
     c.rotate(-cut)
     c.drawBitmap(body, -body.width / 2f, -body.height / 2f, paint)
     c.restore()
@@ -194,16 +194,16 @@ fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut:
         points[i * 2] = source[i * 2] * cs - source[i * 2 + 1] * sn
         points[i * 2 + 1] = source[i * 2] * sn + source[i * 2 + 1] * cs
     }
-    val (from, to) = span(points, 0f, false) ?: return
+    val (from, to) = span(points, off, false) ?: return
     val mid = (from + to) / 2f
     val half = (to - from) / 2f * 1.02f
     // la faccia non deve essere più alta del frutto in quel punto
-    val thick = span(points, mid, true)?.let { (a, b) -> min(abs(a), abs(b)) } ?: r
+    val thick = span(points, mid, true)?.let { (a, b) -> min(abs(a - off), abs(b - off)) } ?: r
     val tall = min(half * 0.34f, maxOf(thick * 0.8f, r * 0.12f))
 
     c.save()
     c.rotate(cut)
-    c.drawBitmap(inside, null, RectF(mid - half, -tall, mid + half, tall), paint)
+    c.drawBitmap(inside, null, RectF(mid - half, off - tall, mid + half, off + tall), paint)
     c.restore()
 }
 

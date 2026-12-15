@@ -145,4 +145,29 @@ class PreviewTest {
         File("build").mkdirs()
         File("build/tagli.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /** Colpi di striscio: il taglio è lontano dal centro. */
+    @Test
+    fun disegnaStriscio() {
+        val r = 80f
+        val cell = 300
+        val kinds = listOf(Kind.BANANA, Kind.MANGO, Kind.TIME, Kind.ORANGE)
+        val offs = floatArrayOf(-0.55f, -0.3f, 0.3f, 0.55f)
+        val image = Bitmap.createBitmap(cell * offs.size, cell * kinds.size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(image)
+        c.drawColor(0xFF4A2714.toInt())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        kinds.forEachIndexed { row, kind ->
+            offs.forEachIndexed { col, o ->
+                for (side in intArrayOf(1, -1)) {
+                    c.save()
+                    c.translate(cell * (col + 0.5f), cell * (row + 0.5f) + 30f * side)
+                    drawHalf(c, kind, sprite(kind, r), face(kind, r), r, 20f, side, paint, o * r)
+                    c.restore()
+                }
+            }
+        }
+        File("build").mkdirs()
+        File("build/striscio.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }
