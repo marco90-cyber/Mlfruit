@@ -174,16 +174,10 @@ private fun span(points: FloatArray, at: Float, vertical: Boolean): Pair<Float, 
         .minByOrNull { (from, to) -> if (from <= 0f && to >= 0f) 0f else min(abs(from), abs(to)) }
 }
 
-/** Disegna una metà tagliata, centrata in 0,0: buccia ritagliata e faccia interna sul taglio. */
-fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut: Float, side: Int, paint: Paint, off: Float = 0f) {
-    c.save()
-    c.rotate(cut)
-    if (side > 0) c.clipRect(-r * 1.6f, off, r * 1.6f, r * 1.6f)
-    else c.clipRect(-r * 1.6f, -r * 1.6f, r * 1.6f, off)
-    c.rotate(-cut)
-    c.drawBitmap(body, -body.width / 2f, -body.height / 2f, paint)
-    c.restore()
+/** Dove sta la faccia interna del taglio: si calcola una volta sola, quando il frutto si apre. */
+class Section(val mid: Float, val half: Float, val tall: Float)
 
+fun section(kind: Kind, r: Float, cut: Float, off: Float = 0f): Section? {
     // la sagoma vista con il taglio disteso in orizzontale
     val source = polygon(kind, r)
     val turn = Math.toRadians(-cut.toDouble())
@@ -194,16 +188,32 @@ fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut:
         points[i * 2] = source[i * 2] * cs - source[i * 2 + 1] * sn
         points[i * 2 + 1] = source[i * 2] * sn + source[i * 2 + 1] * cs
     }
-    val (from, to) = span(points, off, false) ?: return
+    val (from, to) = span(points, off, false) ?: return null
     val mid = (from + to) / 2f
     val half = (to - from) / 2f * 1.02f
     // la faccia non deve essere più alta del frutto in quel punto
     val thick = span(points, mid, true)?.let { (a, b) -> min(abs(a - off), abs(b - off)) } ?: r
-    val tall = min(half * 0.34f, maxOf(thick * 0.8f, r * 0.12f))
+    return Section(mid, half, min(half * 0.34f, maxOf(thick * 0.8f, r * 0.12f)))
+}
 
+private val face = RectF()
+
+/** Disegna una metà tagliata, centrata in 0,0: buccia ritagliata e faccia interna sul taglio. */
+fun drawHalf(c: Canvas, kind: Kind, body: Bitmap, inside: Bitmap, r: Float, cut: Float, side: Int, paint: Paint,
+             off: Float = 0f, section: Section? = section(kind, r, cut, off)) {
     c.save()
     c.rotate(cut)
-    c.drawBitmap(inside, null, RectF(mid - half, off - tall, mid + half, off + tall), paint)
+    if (side > 0) c.clipRect(-r * 1.8f, off, r * 1.8f, r * 1.8f)
+    else c.clipRect(-r * 1.8f, -r * 1.8f, r * 1.8f, off)
+    c.rotate(-cut)
+    c.drawBitmap(body, -body.width / 2f, -body.height / 2f, paint)
+    c.restore()
+
+    val s = section ?: return
+    c.save()
+    c.rotate(cut)
+    face.set(s.mid - s.half, off - s.tall, s.mid + s.half, off + s.tall)
+    c.drawBitmap(inside, null, face, paint)
     c.restore()
 }
 

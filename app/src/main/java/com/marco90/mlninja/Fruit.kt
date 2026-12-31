@@ -174,9 +174,9 @@ private fun stem(c: Canvas, r: Float, top: Float) {
     c.drawPath(p, linePaint(0xFF8D5524.toInt(), r * 0.09f))
 }
 
-/** Disegna un frutto cartoon (o la bomba) in una bitmap quadrata di lato 3r, centrato. */
+/** Disegna un frutto cartoon (o la bomba) in una bitmap quadrata di lato 3.6r, centrato. */
 fun sprite(kind: Kind, r: Float): Bitmap {
-    val side = (r * 3).toInt()
+    val side = (r * 3.6f).toInt()   // foglie, piccioli e miccia escono dal cerchio
     val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     c.translate(side / 2f, side / 2f)
@@ -387,21 +387,23 @@ fun sprite(kind: Kind, r: Float): Bitmap {
             stem(c, r, -r * 0.88f)
         }
         Kind.CRAZY -> {
-            // squame del frutto del drago
-            for ((x, y, a) in listOf(Triple(-0.85f, -0.35f, -55f), Triple(0.85f, -0.35f, 55f),
-                    Triple(-0.8f, 0.45f, -110f), Triple(0.8f, 0.45f, 110f), Triple(0f, -0.92f, 0f),
-                    Triple(-0.35f, 0.2f, -20f), Triple(0.4f, 0.5f, 25f))) {
+            // squame del frutto del drago: morbide, con la punta verde
+            for ((x, y, a) in listOf(Triple(-0.9f, -0.2f, -62f), Triple(0.9f, -0.2f, 62f),
+                    Triple(-0.72f, 0.62f, -95f), Triple(0.72f, 0.62f, 95f),
+                    Triple(-0.45f, -0.8f, -28f), Triple(0.45f, -0.8f, 28f), Triple(0f, -0.92f, 0f),
+                    Triple(-0.32f, 0.3f, -16f), Triple(0.36f, 0.42f, 18f), Triple(0.02f, -0.12f, 4f))) {
                 val scale = Path()
-                scale.moveTo(-r * 0.2f, r * 0.1f)
-                scale.quadTo(-r * 0.08f, -r * 0.2f, r * 0.04f, -r * 0.45f)
-                scale.quadTo(r * 0.06f, -r * 0.15f, r * 0.2f, r * 0.1f)
+                scale.moveTo(-r * 0.21f, r * 0.12f)
+                scale.cubicTo(-r * 0.2f, -r * 0.16f, -r * 0.02f, -r * 0.2f, r * 0.06f, -r * 0.5f)
+                scale.cubicTo(r * 0.12f, -r * 0.22f, r * 0.24f, -r * 0.12f, r * 0.21f, r * 0.12f)
                 scale.close()
                 c.save()
                 c.translate(x * r, y * r)
                 c.rotate(a)
                 c.drawPath(scale, fillPaint().apply {
-                    shader = LinearGradient(0f, r * 0.1f, 0f, -r * 0.45f,
-                        0xFFF0318C.toInt(), 0xFF8EDB4A.toInt(), Shader.TileMode.CLAMP)
+                    shader = LinearGradient(0f, r * 0.12f, 0f, -r * 0.42f,
+                        intArrayOf(0xFFF0318C.toInt(), 0xFFFF8CC0.toInt(), 0xFFB8E86B.toInt(), 0xFF5DAF2E.toInt()),
+                        floatArrayOf(0f, 0.4f, 0.62f, 1f), Shader.TileMode.CLAMP)
                 })
                 c.drawPath(scale, linePaint(INK, r * 0.045f))
                 c.restore()
@@ -446,18 +448,22 @@ fun sprite(kind: Kind, r: Float): Bitmap {
     }
 
     // riflessi lucidi (il kiwi è peloso, quindi opaco)
-    if (kind != Kind.KIWI) {
+    if (kind == Kind.BANANA) {
+        val shine = Path()
+        shine.moveTo(-r * 0.8f, r * 0.16f)
+        shine.quadTo(-r * 0.1f, r * 0.42f, r * 0.6f, r * 0.12f)
+        c.drawPath(shine, linePaint(0x99FFFFFF.toInt(), r * 0.09f))
+    } else if (kind != Kind.KIWI) {
         c.save()
         c.clipPath(body)   // sui frutti stretti il riflesso non deve uscire dalla buccia
         c.rotate(-38f, -r * 0.42f, -r * 0.42f)
         c.drawOval(-r * 0.7f, -r * 0.55f, -r * 0.14f, -r * 0.3f, fillPaint(0xAAFFFFFF.toInt()))
         c.restore()
-        if (kind != Kind.BANANA && kind != Kind.TIME) c.drawCircle(-r * 0.67f, -r * 0.12f, r * 0.055f, fillPaint(0xAAFFFFFF.toInt()))
+        if (kind != Kind.AVOCADO && kind != Kind.TIME) c.drawCircle(-r * 0.67f, -r * 0.12f, r * 0.055f, fillPaint(0xAAFFFFFF.toInt()))
     }
     if (kind.special && kind != Kind.TIME) {
         sparkle(c, r * 0.5f, -r * 0.35f, r * 0.28f)
         sparkle(c, -r * 0.3f, r * 0.55f, r * 0.2f)
-        sparkle(c, r * 1.05f, r * 0.55f, r * 0.16f)
     }
     return bmp
 }
@@ -581,5 +587,16 @@ fun face(kind: Kind, r: Float): Bitmap {
         }
         Kind.BOMB -> {}
     }
+    return bmp
+}
+
+/** Macchia di luce (o d'ombra) sfumata, da mettere dietro ai frutti. */
+fun glow(color: Int, r: Float): Bitmap {
+    val side = (r * 2).toInt().coerceAtLeast(2)
+    val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    Canvas(bmp).drawCircle(side / 2f, side / 2f, side / 2f, fillPaint(Color.BLACK).apply {
+        shader = RadialGradient(side / 2f, side / 2f, side / 2f,
+            intArrayOf(color, color, color and 0x00FFFFFF), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+    })
     return bmp
 }

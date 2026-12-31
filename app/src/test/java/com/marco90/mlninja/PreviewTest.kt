@@ -10,7 +10,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import android.os.SystemClock
 import java.io.File
+import java.time.Duration
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -169,5 +172,49 @@ class PreviewTest {
         }
         File("build").mkdirs()
         File("build/striscio.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Venti secondi di partita "A tempo" con un dito che taglia a caso: controlla che tutto giri davvero. */
+    @Test
+    fun giocaPartita() {
+        val w = 390
+        val h = 844
+        val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(image)
+        val view = GameView(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, w, h)
+        fun touch(action: Int, x: Float, y: Float) {
+            val now = SystemClock.uptimeMillis()
+            view.onTouchEvent(MotionEvent.obtain(now, now, action, x, y, 0))
+        }
+        fun frame() {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(16))
+            view.draw(c)
+        }
+        frame()
+        touch(MotionEvent.ACTION_DOWN, w / 2f, h / 2f - 330f + 380f)
+        touch(MotionEvent.ACTION_UP, w / 2f, h / 2f - 330f + 380f)
+        val random = Random(4)
+        repeat(1250) { i ->
+            frame()
+            val step = i % 12
+            val y = h * (0.3f + 0.4f * ((i / 12) * 0.37f % 1f))
+            when (step) {
+                0 -> touch(MotionEvent.ACTION_DOWN, 20f, y)
+                in 1..9 -> touch(MotionEvent.ACTION_MOVE, 20f + step * 38f, y + random.nextFloat() * 20f)
+                10 -> touch(MotionEvent.ACTION_UP, 362f, y)
+            }
+        }
+        File("build").mkdirs()
+        File("build/partita.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun suoniPuliti() {
+        val all = Sfx.values().map { it.name to Synth.effect(it) } + ("MUSICA" to Synth.music())
+        for ((name, samples) in all) {
+            check(samples.all { it.isFinite() }) { "$name: campioni non validi" }
+            check(samples.any { kotlin.math.abs(it) > 0.05f }) { "$name: muto" }
+        }
     }
 }
